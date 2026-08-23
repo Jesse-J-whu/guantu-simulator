@@ -61,7 +61,7 @@ rollout-traj 整目录快照,v5 全量重跑前的「改前」轨迹,零漂移�
 | `attr_zero_offered` / `attr_not_applied` | 3 属性变化 | 全零效果选项卡 / clamp(前值+效果) ≠ 实际值(0/100 边界已豁免) |
 | `rank_residual` / `illegal_rank_change` | 4 职级事实 | 引擎修正后仍有残留 / 职级非晋升不变、晋升 +1,或部级连环提名 +2(终点须为部级秩,E5 起) |
 
-### rollout.db — steps(468,000 行)与 audits(39 行)
+### rollout.db — steps(468,000 行)与 audits(3 行定点)
 
 `steps`:每步一行的轻量索引(`step/year/title/tag_label/continuity_ok/desc_len/
 choice_count/chosen_idx/attr_nonzero/promoted/rank_after/rank_fixes`),

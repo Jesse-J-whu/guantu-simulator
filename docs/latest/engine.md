@@ -131,8 +131,8 @@ export interface ApplyResult {
 ```text
 applyChoice(state, idx)                     gameEngine.ts:237
   ├─ clamp 四维属性(0-100)                 :249-252
-  ├─ gainPromotionPoints(effect, tag, diff) :255   promotion.ts:35
-  ├─ effect.promotion>0 → tryPromote        :259   (突出表现即时考核)
+  ├─ gainPromotionPoints(effect, tag, diff, rank) :255  promotion.ts:94
+  ├─ effect.promotion>0 → tryPromoteChain   :262   (突出表现即时考核)
   ├─ step+1 / year+1                        :262-263
   ├─ isReviewStep(step) → tryPromote        :266-268 (每 3 步年度考核)
   ├─ timeline.push / buildSummary           :271-282
@@ -341,7 +341,7 @@ return Math.max(6, Math.round(base * diff * deptFactor));
 - 否则每逢 `step % 3 === 0` 的年度考核步触发(`isReviewStep`;考核步为第 3/6/…/24 步);
 - `tryPromote`(`:159-188`)依次检查:未到顶、点数够、**廉洁度 ≥ 35**——廉洁不足时**暂缓提拔且点数保留**,等廉洁回血后下一次考核照常晋升。审计曾逐例验证坏玩家的晋升在廉洁跌破 35 后「戛然而止」;
 - 目标是部级时加一道**概率提名**(`MINISTERIAL_NOMINATION_CHANCE`,easy 0.5 / normal 0.45 / hard 0.3):骰子不中 → `deferred: 'nomination'`,点数保留来年再试(UI 提示「部级提名未通过 · 点数保留,来年再试」);
-- 考核晋升由 `tryPromoteChain`(`:196-215`)驱动:通过部级提名后,若新位置的下一级仍是部级且点数够,当场连试——「届末集中调整、破格提拔」,组织部 easy 可一气呵成 副部→正部。非部级晋升不掷骰,随机流零消耗(v4 局随机序列不变)。
+- 考核晋升由 `tryPromoteChain`(`:196-208`)驱动:通过部级提名后,若新位置的下一级仍是部级且点数够,当场连试——「届末集中调整、破格提拔」,组织部 easy 可一气呵成 副部→正部。非部级晋升不掷骰,随机流零消耗(v4 局随机序列不变)。
 
 实测节奏(19,500 玩家,每格 1,625 人):
 

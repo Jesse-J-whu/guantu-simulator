@@ -66,8 +66,8 @@ export const HIGH_RANK_FROM = 5;
  * 部级提名通过概率(按难度)。点数够、廉洁达标后,晋升副部级/正部级还要
  * 过这道概率关:组织考察、差额提名,运气差就再等一年(点数保留)。
  * easy 0.5 / normal 0.45 / hard 0.3 —— easy 下最优玩法 P(副部级)≈50%,
- * 正部级为组织部专属的「双提名」彩蛋(P≈10%),与 19,500 人 v5 rollout
- * 实测对齐(见 docs/experiments/exp-ministerial-ranks.md)。
+ * 正部级为组织部专属的「双提名」彩蛋(P(正部)≈28.5% 理论 / 24.8% v5 实测),
+ * 与 19,500 人 v5 rollout 实测对齐(见 docs/experiments/exp-ministerial-ranks.md)。
  */
 export const MINISTERIAL_NOMINATION_CHANCE: Record<GameState['difficulty'], number> = {
   easy: 0.5,
@@ -81,7 +81,7 @@ export function isMinisterialRank(rankTitle: string): boolean {
 }
 
 /**
- * 高层政绩加成系数(副厅级起每级 ×(1+0.12×超出数))。
+ * 高层政绩加成系数(副厅级起每级 ×(1+0.15×超出数))。
  * 导出供模拟脚本与模拟器同源复算。
  */
 export function highRankIncomeFactor(rank: number): number {
