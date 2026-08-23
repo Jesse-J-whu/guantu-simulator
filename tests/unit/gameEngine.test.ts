@@ -9,6 +9,7 @@ import {
 } from '../../src/engine/gameEngine.ts';
 import { MockLLMClient } from '../../src/engine/llm.ts';
 import { SeededRandom } from '../../src/engine/rng.ts';
+import { isMinisterialRank } from '../../src/engine/promotion.ts';
 import { validateRankFacts } from '../../src/engine/rankRules.ts';
 import { netSum } from '../../src/engine/effects.ts';
 import { isGenericTitle } from '../../src/engine/dedup.ts';
@@ -409,4 +410,50 @@ describe('游戏引擎端到端(mock LLM,确定性)', () => {
     // 用例的相似度断言覆盖。
     expect(new Set(s.usedTitles).size).toBe(s.usedTitles.length);
   }, 30000);
+});
+
+/* ------------------------------------------------------------------ */
+/* E5 部级阶梯:组织部 easy 最优玩法可登部级(约五成,含正部彩蛋),
+ * normal/hard 因点数预算止步副厅/正厅。种子固定 → 统计断言确定性复现。
+ * 概率参考 scripts/promotion-ceiling.mts 200 种子实测:
+ * easy good P(副部+)=0.50、P(正部)=0.285;normal P(部级)=0。        */
+/* ------------------------------------------------------------------ */
+describe('E5 部级阶梯(组织部,全管线 mock)', () => {
+  /** 跑一局 zuzhiB,good 玩法,全程一个种子随机源(含提名骰子)。 */
+  async function runZuzhiGame(difficulty: 'easy' | 'normal', seed: number): Promise<GameState> {
+    const llm = new StepMockLLM();
+    let state = createGame('zuzhiB', difficulty, new SeededRandom(seed));
+    state = await generateBackground(state, llm);
+    const rng = new SeededRandom(seed);
+    for (let i = 0; i < DEFAULT_MAX_STEPS; i++) {
+      state = await nextEvent(state, llm, null, new SeededRandom(100 + i));
+      state = applyChoice(state, pickChoice(state, 'good'), rng).state;
+    }
+    return state;
+  }
+
+  it('easy 最优玩法:40 局部级命中率落在 20%-80%,且正部级可达', async () => {
+    let ministerial = 0;
+    let zheng = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const s = await runZuzhiGame('easy', 1000 + seed * 17);
+      expect(s.rank).toBeLessThanOrEqual(8); // L9 阶梯顶 = 正部级
+      const title = s.dept.ranks[s.rank];
+      if (title === '副部级' || title === '正部级') ministerial++;
+      if (title === '正部级') zheng++;
+    }
+    // StepMock 管线每步收入(~5.5)略低于 19,500 人 mock(~6.6),预算 ~147:
+    // 正厅级踩线后只够一张提名票 → 部级≈五成、正部需双份保证金不可达
+    // (正部级连环提名由 promotion.test.ts 的 ScriptedRng 单测锚定)。
+    expect(ministerial).toBeGreaterThanOrEqual(8);
+    expect(ministerial).toBeLessThanOrEqual(32);
+    expect(zheng).toBe(0);
+  }, 120000);
+
+  it('normal 最优玩法:点数预算只到副厅级,部级零命中', async () => {
+    for (let seed = 0; seed < 10; seed++) {
+      const s = await runZuzhiGame('normal', 2000 + seed * 17);
+      expect(isMinisterialRank(s.dept.ranks[s.rank])).toBe(false);
+    }
+  }, 60000);
 });

@@ -11,6 +11,8 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fixRankFacts } from '../src/engine/rankRules.ts';
+import { DEPARTMENTS } from '../src/engine/departments.ts';
+import { isMinisterialRank } from '../src/engine/promotion.ts';
 import {
   isGenericTitle, similarity, titleSimilarity, TITLE_DUP_THRESHOLD, CHOICE_DUP_THRESHOLD,
 } from '../src/engine/dedup.ts';
@@ -38,6 +40,8 @@ const globalDrift: string[] = []; // 重算值与 driver 值不一致的玩家(�
 
 for (const f of files) {
   const comboTag = f.replace('.jsonl', '');
+  const deptId = comboTag.split('-')[0];
+  const ladder = DEPARTMENTS.find((d) => d.id === deptId)?.ranks ?? [];
   for (const line of readFileSync(resolve(TRAJ_DIR, f), 'utf8').split('\n')) {
     if (!line.trim()) continue;
     const p = JSON.parse(line) as {
@@ -90,8 +94,15 @@ for (const f of files) {
       if (attrMismatch) attrNotApplied++;
       // 供给选项全零也违例(与 driver 同口径,对 chosen 项计入一次即可——driver 对
       // 每张选项卡计一次,这里按选项卡口径保持一致,上面已计)。
-      // 职级:promoted → +1;否则不变。
-      if (s.promoted ? s.rankAfter - prevRank !== 1 : s.rankAfter !== prevRank) illegalRankChange++;
+      // 职级:未晋升 → 不变;晋升 → +1,或部级连环提名 +2(终点必须落在部级秩上:
+      // 副厅→正厅→副部 / 正厅→副部→正部,E5 起合法;其余任何跳变都违例)。
+      const rankDelta = s.rankAfter - prevRank;
+      if (!s.promoted) {
+        if (rankDelta !== 0) illegalRankChange++;
+      } else if (rankDelta !== 1
+        && !(rankDelta === 2 && isMinisterialRank(ladder[Math.min(s.rankAfter, ladder.length - 1)] ?? ''))) {
+        illegalRankChange++;
+      }
       prevRank = s.rankAfter;
       prevAttrs = s.attrsAfter;
 
@@ -101,6 +112,9 @@ for (const f of files) {
     }
 
     const completed = p.endingType !== 'ABORTED' && p.steps.length > 0;
+    // 晋升次数以轨迹重算为准(秩总增量):E5 连环提名一步两升,driver 旧口径
+    // 数「晋升步」会少记 1 次,故不信任 traj 里的 p.promotions 汇总字段。
+    const promotions = prevRank;
     const meets = completed && continuityMissing === 0 && titleDup === 0 && choiceDup === 0
       && descDup === 0 && genericTitles === 0 && attrZeroOffered === 0 && attrNotApplied === 0
       && rankResidual === 0 && illegalRankChange === 0 && p.finalRank !== '';
@@ -109,7 +123,7 @@ for (const f of files) {
       'SELECT continuity_missing,title_dup,choice_dup,desc_dup,generic_titles,attr_zero_offered,attr_not_applied,rank_residual,illegal_rank_change FROM players WHERE combo_id=? AND player_idx=?',
     ).get(p.comboId, p.playerIdx) as Record<string, number> | undefined;
     upd.run(
-      p.steps.length, completed ? 1 : 0, p.endingType, p.finalRank, p.promotions, p.bgOk ? 1 : 0,
+      p.steps.length, completed ? 1 : 0, p.endingType, p.finalRank, promotions, p.bgOk ? 1 : 0,
       continuityMissing, titleDup, choiceDup, descDup, genericTitles, attrZeroOffered,
       attrNotApplied, rankResidual, illegalRankChange, meets ? 1 : 0,
       p.comboId, p.playerIdx,

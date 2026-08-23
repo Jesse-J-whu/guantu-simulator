@@ -65,15 +65,15 @@ def g02_data_assets():
     ax.set_xlim(0, 12); ax.set_ylim(0, 8)
 
     box(ax, 0.3, 5.2, 3.5, 2.3, '生产留存库(服务端写入)\nrollout-server.db / guantu.db\n\nvisits 994,501 行(19,501 IP)\nsessions 19,500(全部 ended)\nchoices 468,000 行', fc='#ecfdf5', fs=9.5)
-    box(ax, 4.3, 5.2, 3.5, 2.3, '分析库(driver+复核写入)\nrollout.db(v4,hard系数1.2)\n\nplayers 19,500(16合规章字段)\nsteps 468,000\naudits 3(v4 定点)', fc='#eff6ff', fs=9.5)
+    box(ax, 4.3, 5.2, 3.5, 2.3, '分析库(driver+复核写入)\nrollout.db(v5,部级阶梯)\n\nplayers 19,500(16合规章字段)\nsteps 468,000\naudits 3(v5 定点)', fc='#eff6ff', fs=9.5)
     box(ax, 8.3, 5.2, 3.4, 2.3, '原始轨迹(最底层事实)\ndata/rollout-traj/*.jsonl\n\n39 文件 × 500 行\n每行=一局:24步全文\n(标题/正文/选项/效果/属性)', fc='#fef2f2', fs=9.5)
     arrow(ax, 10.0, 5.2, 6.0, 4.7, 'rollout-recheck 独立重算')
     arrow(ax, 6.0, 5.2, 2.2, 4.7, '')
-    box(ax, 0.3, 2.9, 5.0, 1.5, '审计产物:v3 全量归档 data/rollout-audit/(39组合,\n624人逐字深读/0违例)+ v4 定点 data/rollout-audit-v4/\n(3组合,hard系数1.2改动面,E4)', fc='#fffbeb', fs=9.5)
+    box(ax, 0.3, 2.9, 5.0, 1.5, '审计产物:v3 全量归档 data/rollout-audit/(39组合)+ v4 定点\nrollout-audit-v4/(E4)+ v5 定点 rollout-audit-v5/\n(组织部/发改委easy主通道+统战hard对照,E5)', fc='#fffbeb', fs=9.5)
     arrow(ax, 8.5, 5.2, 3.0, 4.4, '')
-    box(ax, 5.8, 2.9, 5.9, 1.5, '汇总报告\nrollout-summary.json(重算口径) / rollout-audit-summary.json(v3)\nrollout-audit-v4/summary.json(E4) / docs/rollout-report.md', fc='#f8fafc', fs=9.5)
-    box(ax, 0.3, 0.5, 11.4, 1.9, '读法:JSONL 是不可变事实层 → recheck 不信任 driver 计数从 JSONL 重算写入 rollout.db →\n审计 subagent 同时核对 JSONL(逐字)与 rollout.db(SQL 机械核验)→ 报告只引用可复算数字。\n重资产(.db/.jsonl)不入库 git,入库的是结论/汇总/审计与全部生成脚本。', fc='#ffffff', fs=9.8)
-    ax.set_title('数据资产与流向(三层数据,数字为 19,500 人 v4 终版实测)', fontsize=13)
+    box(ax, 5.8, 2.9, 5.9, 1.5, '汇总报告\nrollout-summary.json(重算口径) / rollout-audit-summary.json(v3)\nrollout-audit-v4/(E4) / rollout-audit-v5/summary.json(E5)\ndocs/rollout-report.md', fc='#f8fafc', fs=9.5)
+    box(ax, 0.3, 0.5, 11.4, 1.9, '读法:JSONL 是不可变事实层(v4 终态备份于 data/rollout-v4/,零漂移对照) → recheck 不信任 driver 计数从 JSONL 重算写入 rollout.db →\n审计 subagent 同时核对 JSONL(逐字)与 rollout.db(SQL 机械核验)→ 报告只引用可复算数字。\n重资产(.db/.jsonl)不入库 git,入库的是结论/汇总/审计与全部生成脚本。', fc='#ffffff', fs=9.8)
+    ax.set_title('数据资产与流向(三层数据,数字为 19,500 人 v5 终版实测)', fontsize=13)
     save(fig, G + 'g02-data-assets.png')
 
 
@@ -323,11 +323,14 @@ def g10_audit_coverage():
         for j in range(3):
             ax.text(j, i, 'PASS\n16人' if grid[i][j] == 16 else str(grid[i][j]),
                     ha='center', va='center', fontsize=7.8, color='#065f46')
-    # v4 定点复审(E4,hard 系数 1.2):红框标出 v3 之后重新深审的组合。
+    # v4 定点复审(E4,hard 系数 1.2):红框;v5 定点复审(E5,部级阶梯):蓝框。
     for did in ('weiban', 'zuzhiB', 'fagaB'):
         i = DEPT_ORDER.index(did); j = 2
         ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, ec='#dc2626', lw=2.2))
-    ax.grid(False); ax.set_title('审计覆盖:v3 全量 39 组合(归档,每格=500人SQL核验\n+16人逐字深读);红框= v4 定点复审(rollout-audit-v4/)', fontsize=10)
+    for did, j in (('zuzhiB', 0), ('fagaB', 0), ('tongzhan', 2)):
+        i = DEPT_ORDER.index(did)
+        ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, ec='#2563eb', lw=2.2))
+    ax.grid(False); ax.set_title('审计覆盖:v3 全量 39 组合(归档,每格=500人SQL核验\n+16人逐字深读);红框=v4 定点(E4);蓝框=v5 定点(E5,部级)', fontsize=10)
     save(fig, G + 'g10-audit-coverage.png')
 
 

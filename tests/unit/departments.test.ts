@@ -59,12 +59,13 @@ describe('rankPositionOf(职级索引 → 官职名)', () => {
     expect(rankPositionOf(weiban, 0)).toBe('综合科科员/秘书');
     expect(rankPositionOf(weiban, 1)).toBe('综合科副科长/副主任科员');
     expect(rankPositionOf(weiban, 5)).toBe('省委副秘书长');
+    expect(rankPositionOf(weiban, 7)).toBe('省委秘书长（省委常委）');
   });
 
   it('索引越界取首/末级,不抛错', () => {
     const weiban = getDeptById('weiban');
     expect(rankPositionOf(weiban, -3)).toBe(rankPositionOf(weiban, 0));
-    expect(rankPositionOf(weiban, 99)).toBe(rankPositionOf(weiban, 5));
+    expect(rankPositionOf(weiban, 99)).toBe(rankPositionOf(weiban, weiban.ranks.length - 1));
   });
 
   it('全部 13 部门全部职级都有官职映射(手工维护表,无回退)', () => {

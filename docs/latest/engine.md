@@ -1,8 +1,8 @@
 # 官途模拟器 · 游戏引擎与算法详解
 
-> 活文档:代码变更时必须同步更新本文,维护规则见 [docs/README.md](../README.md)。基线:main@e4fa8f5(2026-08-21)
+> 活文档:代码变更时必须同步更新本文,维护规则见 [docs/README.md](../README.md)。基线:main@c6e6ddf(2026-08-23)→ E5 部级阶梯(2026-08-24)
 
-**读者画像:要修改算法的人。** 本文按「数据模型 → 一轮完整流程 → 各子系统算法」组织,所有代码块均为仓库真实代码(标注 `文件:行号`,基于基线 e4fa8f5),所有机制均可在对应文件中逐行核对。
+**读者画像:要修改算法的人。** 本文按「数据模型 → 一轮完整流程 → 各子系统算法」组织,所有代码块均为仓库真实代码(标注 `文件:行号`,基于基线 c6e6ddf + E5),所有机制均可在对应文件中逐行核对。
 
 ## 目录
 
@@ -131,8 +131,8 @@ export interface ApplyResult {
 ```text
 applyChoice(state, idx)                     gameEngine.ts:237
   ├─ clamp 四维属性(0-100)                 :249-252
-  ├─ gainPromotionPoints(effect, tag, diff) :255   promotion.ts:35
-  ├─ effect.promotion>0 → tryPromote        :259   (突出表现即时考核)
+  ├─ gainPromotionPoints(effect, tag, diff, rank) :255  promotion.ts:94
+  ├─ effect.promotion>0 → tryPromoteChain   :262   (突出表现即时考核)
   ├─ step+1 / year+1                        :262-263
   ├─ isReviewStep(step) → tryPromote        :266-268 (每 3 步年度考核)
   ├─ timeline.push / buildSummary           :271-282
@@ -289,11 +289,27 @@ mock 的衔接语也只回引 prompt 中真实存在的上一步标题(`server/m
 设计目标(文件头注释):24 步一局,普通玩家升 2-3 级,优秀玩家升 4-5 级,消除「选了半天级别不变」的旧痛点。
 
 ```ts
-export const PROMOTION_COSTS = [12, 18, 26, 36, 48, 62, 78]; // :16 索引=当前职级
-export const REVIEW_INTERVAL = 3;                            // :19 每 3 步年度考核
-export const DIFFICULTY_FACTOR = { easy: 0.8, normal: 1.0, hard: 1.2 }; // :29 成本系数(2026-08-22 hard 1.3→1.2,见下)
-const INTEGRITY_GATE = 35;                                   // :32 廉洁门槛
+export const PROMOTION_COSTS = [12, 18, 26, 36, 48, 48];      // :28 索引=当前职级,处级封顶走平
+export const MINISTERIAL_COSTS = [12, 18];                    // :36 部级提名保证金(副部/正部)
+export const REVIEW_INTERVAL = 3;                             // :39 每 3 步年度考核
+export const DIFFICULTY_FACTOR = { easy: 0.8, normal: 1.0, hard: 1.2 }; // :49 成本系数(2026-08-22 hard 1.3→1.2,见下)
+const INTEGRITY_GATE = 35;                                    // :52 廉洁门槛
+export const HIGH_RANK_POINT_BONUS = 0.15;                    // :60 副厅级起每级政绩产出 +15%
+export const MINISTERIAL_NOMINATION_CHANCE = { easy: 0.5, normal: 0.45, hard: 0.3 }; // :72 部级提名通过率
 ```
+
+> **E5 部级阶梯**(2026-08-24):组织部阶梯扩至 9 级(顶 = **正部级**),委办/
+> 纪委/发改/政法扩至 8 级(顶 = **副部级**)。厅级以上难度重心从「攒点」转移到
+> 「提名概率」:点数成本曲线在处级封顶走平(48),部级晋升只收小额保证金
+> (副部 12 / 正部 18 基数,提名通过才扣),但须过概率提名关——骰子不中则
+> 点数全保留、来年再试;同一考核里副部通过且点数够时可**连环提名**正部
+> (`tryPromoteChain`)。副厅级起政绩产出每级 +15%(平台越大成绩越显眼)。
+> 200 种子理论推演:`easy+最优` P(副部级)≈50%、组织部 P(正部级)≈28.5%,
+> normal/hard 点数预算(≈127/≈101)到不了正厅级,部级零命中,原均衡不动。
+> 19,500 人 v5 实测:五部门 easy+good P(部级)=0.448~0.536(组织部含正部
+> 0.248),bad/random 及 normal/hard 恒 0;normal/hard 与未扩部门晋升均值
+> 与 v4 逐比特相等(部级骰子只在其可达时消耗随机数)。
+> 完整推导与 19,500 人实测见 [experiments/exp-ministerial-ranks.md](../experiments/exp-ministerial-ranks.md)。
 
 > **hard 1.3→1.2 的调参依据**(2026-08-22 晋升平衡分析,完整推导见
 > [experiments/exp-promotion-balance.md](../experiments/exp-promotion-balance.md)):
@@ -303,32 +319,35 @@ const INTEGRITY_GATE = 35;                                   // :32 廉洁门槛
 > 累计 97 ≤ 101(勉强可达,险胜感),四星 104 / 三星 110 仍不可达,星级分层恢复。
 > easy/normal 与 `ending.ts` 的落马难度系数(独立常量,仍 1.3)均不受影响。
 
-**挣点**(`gainPromotionPoints`,`:35-50`):基础分 `max(0, min(5, 2 + net/8))`(net=四维净和,−20..+25 映射到 0..5);廉洁行为 +1;机遇类事件 +1;难度乘系数(easy ×1.2 / hard ×0.8);四舍五入到 0.5。**清廉能吏的单步典型值约 3.5-7 分(基础封顶 5,廉洁与机遇加成、easy 乘数可再抬高),和稀泥的 D 槽选项净和低且无廉洁加分,典型约 0-2.5 分。**
+**挣点**(`gainPromotionPoints`,`:94-112`):基础分 `max(0, min(5, 2 + net/8))`(net=四维净和,−20..+25 映射到 0..5);廉洁行为 +1;机遇类事件 +1;难度乘系数(easy ×1.2 / hard ×0.8);**副厅级起乘高层加成**(每级 ×(1+0.15),`highRankIncomeFactor`);四舍五入到 0.5。**清廉能吏的单步典型值约 3.5-7 分(基础封顶 5,廉洁与机遇加成、easy 乘数与高层加成可再抬高),和稀泥的 D 槽选项净和低且无廉洁加分,典型约 0-2.5 分。**
 
-**成本**(`promotionCost`,`:53-61`):
+**成本**(`promotionCost`,`:122-132`):
 
 ```ts
-const base = PROMOTION_COSTS[Math.min(state.rank, PROMOTION_COSTS.length - 1)];
+const target = state.dept.ranks[state.rank + 1];
+const mIdx = ministerialIndex(target);          // 副部级=0,正部级=1,其余 -1
+const base = mIdx >= 0 ? MINISTERIAL_COSTS[mIdx] : PROMOTION_COSTS[Math.min(state.rank, PROMOTION_COSTS.length - 1)];
 const diff = DIFFICULTY_FACTOR[state.difficulty];
 // 部门晋升星级:5星便宜 12%,2星贵 6%。
 const deptFactor = 1 - (state.dept.ratings.promotion - 3) * 0.06;
 return Math.max(6, Math.round(base * diff * deptFactor));
 ```
-(`src/engine/promotion.ts:56-60`)
 
 部门星级真实生效:委办/组织部(晋升 5 星)升一级便宜 12%,政协/人大(2 星)贵 6%。已到阶梯顶端返回 `Infinity`。
 
 **触发节奏**(编排在 `gameEngine.applyChoice` 里,见第 3 节流程图):
 
-- 每次选择先挣点;`effect.promotion > 0` 的「突出表现」选项**立即**触发考核(`gameEngine.ts:259`);
-- 否则每逢 `step % 3 === 0` 的年度考核步触发(`isReviewStep`,`:71-73`;考核步为第 3/6/…/24 步);
-- `tryPromote`(`:79-102`)依次检查:未到顶、点数够、**廉洁度 ≥ 35**——廉洁不足时**暂缓提拔且点数保留**(`:88`),等廉洁回血后下一次考核照常晋升。审计曾逐例验证坏玩家的晋升在廉洁跌破 35 后「戛然而止」。
+- 每次选择先挣点;`effect.promotion > 0` 的「突出表现」选项**立即**触发考核(`gameEngine.ts:262`);
+- 否则每逢 `step % 3 === 0` 的年度考核步触发(`isReviewStep`;考核步为第 3/6/…/24 步);
+- `tryPromote`(`:159-188`)依次检查:未到顶、点数够、**廉洁度 ≥ 35**——廉洁不足时**暂缓提拔且点数保留**,等廉洁回血后下一次考核照常晋升。审计曾逐例验证坏玩家的晋升在廉洁跌破 35 后「戛然而止」;
+- 目标是部级时加一道**概率提名**(`MINISTERIAL_NOMINATION_CHANCE`,easy 0.5 / normal 0.45 / hard 0.3):骰子不中 → `deferred: 'nomination'`,点数保留来年再试(UI 提示「部级提名未通过 · 点数保留,来年再试」);
+- 考核晋升由 `tryPromoteChain`(`:196-208`)驱动:通过部级提名后,若新位置的下一级仍是部级且点数够,当场连试——「届末集中调整、破格提拔」,组织部 easy 可一气呵成 副部→正部。非部级晋升不掷骰,随机流零消耗(v4 局随机序列不变)。
 
 实测节奏(19,500 玩家,每格 1,625 人):
 
 ![人均晋升次数](../assets/global/g04-promotions.png)
 
-同策略 easy > normal > hard、同难度 good > mixed > random > bad,两个效应都单调——难度系数(成本 ×0.8/×1.0/×1.2 与挣点 ×1.2/×1.0/×0.8)和策略(净效果与廉洁加分)各自真实生效。难度 × 策略均值(good/mixed/random/bad,v4 重跑实测):easy 4.08/3.98/3.72/2.06,normal 3.85/3.57/3.10/1.14(与 v3 逐组合零变化);hard 3.16/2.90/2.38/1.00(旧 1.3 时 2.92/2.80/2.16/1.00;委办/组织部/纪委三个五星部门 good 由恒 3.00 抬至 4.00,其余部门不变,重跑验证见 [experiments/exp-promotion-balance.md](../experiments/exp-promotion-balance.md#7-全量重跑验证19500-人))。
+同策略 easy > normal > hard、同难度 good > mixed > random > bad,两个效应都单调——难度系数(成本 ×0.8/×1.0/×1.2 与挣点 ×1.2/×1.0/×0.8)和策略(净效果与廉洁加分)各自真实生效。难度 × 策略均值(good/mixed/random/bad,v5 实测):easy 4.59/4.09/3.72/2.06(v4 为 4.08/3.98/3.72/2.06,good/mixed 抬升全部来自五扩展部门的部级通道,未扩部门与 random/bad 逐组零变化);normal 3.85/3.57/3.10/1.14、hard 3.16/2.90/2.38/1.00(与 v4 逐比特相等,E4 hard 1.2 均衡原样保持,见 [experiments/exp-promotion-balance.md](../experiments/exp-promotion-balance.md#7-全量重跑验证19500-人) 与 [exp-ministerial-ranks.md §8](../experiments/exp-ministerial-ranks.md#8-均衡护栏normalhard-零漂移))。
 
 ## 7. 结局算法(`src/engine/ending.ts`)
 
@@ -504,4 +523,4 @@ python3 scripts/docs-gen/gen_global_charts.py  # 重绘本文四张图(数据源
 
 ---
 
-*本文基线为 `main@e4fa8f5`;修改 `src/engine/` 或 `server/mockLLM.js` 的任何行为变更,必须在同一 commit 更新本文对应小节并刷新基线。*
+*本文基线为 `main@c6e6ddf` + E5 部级阶梯(feat/ministerial-ranks);修改 `src/engine/` 或 `server/mockLLM.js` 的任何行为变更,必须在同一 commit 更新本文对应小节并刷新基线。*

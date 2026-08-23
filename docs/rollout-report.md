@@ -242,3 +242,30 @@ hard good 在 12 个 L≥4 部门精确 3.00、全库 0 人超过 3 次晋升,�
 
 (正文「数据资产清单」表中 `rollout.db` 的 audits 行数现为 3(v4 定点);39 份
 v3 审计文件本身仍完整存于 `data/rollout-audit/`。)
+
+## 附录:v5 全量重跑(2026-08-24,E5 部级阶梯扩展)
+
+> 本报告正文为 v3(2026-08-21,hard 成本系数 1.3)、上一附录为 v4(E4 调参)。
+> 本附录为 append-only 增量,记录 E5(部级阶梯:组织部 L9 顶=正部级,委办/纪委/
+> 发改/政法 L8 顶=副部级;处级封顶 + 部级概率提名制)后的第三次全量重跑。
+> 完整机制推导、三轮调参与图表见
+> [experiments/exp-ministerial-ranks.md](experiments/exp-ministerial-ranks.md);
+> 改前 v4 终态整目录备份于 `data/rollout-v4/`(零漂移比对基准)。
+
+| 指标 | v4 | v5 |
+|---|---:|---:|
+| 玩家数 / 完成 / 达标 | 19,500 / 19,500 / 19,500 | **19,500 / 19,500 / 19,500(100%)** |
+| 11 项合规计数 | 全 0 | **全 0**(recheck 独立重算违例 0) |
+| easy+good P(部级) 五扩展部门 | —(机制不存在) | 组织部 0.472(含正部 0.248)/ 委办 0.448 / 纪委 0.488 / 发改 0.536 / 政法 0.472 |
+| bad / random 部级 | — | **恒 0**(部级对玩法质量有门槛) |
+| normal/hard + 未扩部门 + 扩展部门 bad/random 晋升均值(146 组) | 基准 | **逐比特相等(Δ=0.0000)** |
+| easy 难度×策略均值(good/mixed/random/bad) | 4.08/3.98/3.72/2.06 | 4.59/4.09/3.72/2.06(增量全部来自部级通道) |
+| 结局分布 | GREAT 13,008 等 | good 全 GREAT/bad 全 BAD 不变;12 名 random MID→MID2(rankRatio 分母=阶梯长,语义正确) |
+| random BAD(easy/normal/hard) | 0/11/66 | **0/11/66(逐格相同)** |
+
+**审计**:v4 的 3 组合定点审计归档于 `data/rollout-audit-v4/`;v5 按
+`docs/audit-prompt-template-v4.md` 对 3 个代表组合(组织部-easy 部级主通道 /
+发改委-easy 四星侧通道 / 统战-hard 对照)定点深审,结论在 `data/rollout-audit-v5/`
+(rollout.db audits 表现值即 v5 三行)。统战-hard 审计附带与 v4 备份的
+逐玩家逐字段字节级比对:剔除 sessionId/durationMs 后 **0 处差异**——E5 对
+未扩部门零行为漂移的铁证。

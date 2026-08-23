@@ -11,7 +11,7 @@ import { PromotionOverlay } from '../game/PromotionOverlay.tsx';
 interface GameScreenProps {
   state: GameState;
   error: string | null;
-  toast: { effects: ChoiceEffect; pointsGained: number } | null;
+  toast: { effects: ChoiceEffect; pointsGained: number; nominationFailed?: boolean } | null;
   onDismissToast: () => void;
   lastPromotion: PromotionRecord | null;
   onPromotionContinue: () => void;
@@ -73,7 +73,12 @@ export function GameScreen({
       </div>
 
       {toast ? (
-        <AttrChangeToast effects={toast.effects} pointsGained={toast.pointsGained} onDismiss={onDismissToast} />
+        <AttrChangeToast
+          effects={toast.effects}
+          pointsGained={toast.pointsGained}
+          nominationFailed={toast.nominationFailed}
+          onDismiss={onDismissToast}
+        />
       ) : null}
       {lastPromotion && toast === null ? (
         <PromotionOverlay
