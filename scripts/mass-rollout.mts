@@ -323,6 +323,7 @@ async function runPlayer(combo: Combo, playerIdx: number): Promise<PlayerResult>
       r.rankResidual += fixRankFacts(event.desc).fixes.length;
 
       const rankBefore = next.rank;
+      const promosBefore = next.promotions.length;
       const attrsBefore = next.attrs;
       const idx = pickChoice(policy, event.choices, rng, bias);
       const result = applyChoice(next, idx, rng);
@@ -336,13 +337,12 @@ async function runPlayer(combo: Combo, playerIdx: number): Promise<PlayerResult>
           && !((chosen.effect[k] > 0 && attrsBefore[k] === 100) || (chosen.effect[k] < 0 && attrsBefore[k] === 0)),
       );
       if (shouldChange && JSON.stringify(attrsBefore) === JSON.stringify(next.attrs)) r.attrNotApplied++;
-      // 诉求4:职级变化只允许"经晋升 +1"一种形态。
-      if (result.promoted) {
-        r.promotions++;
-        if (next.rank - rankBefore !== 1) r.illegalRankChange++;
-      } else if (next.rank !== rankBefore) {
-        r.illegalRankChange++;
-      }
+      // 诉求4:职级变化只能经晋升,且次数严格相等(E5 起部级连环提名一步可 +2:
+      // 副厅→正厅→副部 / 正厅→副部→正部,rank++ 与 promotions.push 在引擎内
+      // 结构耦合,故「秩增量 == 新增晋升记录数」即合法,不必限 +1)。
+      const gained = next.promotions.length - promosBefore;
+      r.promotions += gained;
+      if (gained !== next.rank - rankBefore) r.illegalRankChange++;
 
       usedTitles.push(event.title);
       usedDescs.push(event.desc);

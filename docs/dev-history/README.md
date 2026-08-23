@@ -1,10 +1,10 @@
 # 开发史(Development History)
 
-> 官途模拟器 2026-08-21 至 08-23 的三阶段演进:从 v1 单文件原型到 19,500 玩家验证的生产系统。
+> 官途模拟器 2026-08-21 至 08-24 的四阶段演进:从 v1 单文件原型到 19,500 玩家验证的生产系统。
 > 基线 `2596870`(v1 时代最后的 commit)→ Phase 1 合入 `f0d9847` → Phase 2 合入 `e4fa8f5`
-> → Phase 3 合入 `c6e6ddf`(当前 main)。
+> → Phase 3 合入 `c6e6ddf` → Phase 4 合入 ⟦E5合并点⟧(当前 main)。
 
-## 三阶段导读
+## 四阶段导读
 
 **[Phase 1 — 算法/工程大修](phase-1.md)**(分支 `dev/v2-overhaul`,01:32–09:02,20 commits)
 围绕用户六大诉求(故事衔接/文案不重复/属性生效/职级正确/晋升体验/结局评级)重写引擎、前后端与服务端,建立 vitest 91→127、Playwright E2E、autocannon 压测三层质量地基;随后接真实 GLM(glm-4-flash)走生产路径做**三轮 29 局全流程扫描**,把"一局内重复文案"从 37 次标题重复 + 14 次套话收敛到**标题/选项重复 0**,期间 reviewer 五轮对抗审核全部 PoC 化修复。详见 [phase-1.md](phase-1.md) 与 [docs/diversity-report.md](../diversity-report.md)。
@@ -14,6 +14,9 @@
 
 **[Phase 3 — 全套文档 + 前端官职显示 + E4 晋升平衡调优](phase-3.md)**(分支 `docs/full-docs` / `feat/rank-position-ui` / `feat/promotion-balance`,08-21 晚–08-23)
 三条线:①91 文件全套文档与「latest 活文档,改代码必同步」制度(57 图全部脚本可再生成);②每年界面常驻显示官职与职级(HUD 双项 + 事件卡徽标 + 晋升/结算官职,组件测试 + E2E 断言);③用户观察「有的情况下十分难以晋升」触发 E4——上界分析证明 1.3 时代 hard 五星部门第 4 级成本 106 高于任何种子的收入上限 104(结构性不可达),修正系数 1.3→1.2 并 **19,500 人 v4 全量重跑**(easy/normal 逐组合零变化、结局分布不变、hard good 2.923→3.156、4 次晋升者 0→386)+ 3 组合定点审计全 PASS。详见 [phase-3.md](phase-3.md) 与 [docs/experiments/exp-promotion-balance.md](../experiments/exp-promotion-balance.md)。
+
+**[Phase 4 — E5 部级阶梯扩展](phase-4.md)**(分支 `feat/ministerial-ranks`,08-24)
+用户要求「上限拉到正部级、最优解约五成可达、高官晋升有概率性」:机制从纯攒点改为**处级封顶 + 部级提名制**(副部/正部收小额保证金 + 过 0.5 提名骰子,落空点数保留来年再试;同考核连环提名正部;副厅起挣点 +15%/级),组织部 L9 顶=正部级、委办/纪委/发改/政法 L8 顶=副部级。200 种子推演 P(部级)=0.500 正中目标;**19,500 人 v5 全量重跑**实测 0.448~0.536,bad/random 及 normal/hard 恒 0;v4 整目录备份比对证明 146 组晋升均值逐比特零漂移(RNG 纪律:部级骰子只在可达时消耗)。vitest 143→156。详见 [phase-4.md](phase-4.md) 与 [docs/experiments/exp-ministerial-ranks.md](../experiments/exp-ministerial-ranks.md)。
 
 ## commit 索引
 
@@ -77,18 +80,28 @@
 | 5b1e1c9 | 评审 P3/P4 六项(行号锚点漂移/v4 标头/12 部门口径/bad≈1.00/归档清单/锚点注释) | 评审 |
 | **c6e6ddf** | **Merge feat/promotion-balance 合入 main**(49 文件 +5,347/−127) | — |
 
+### Phase 4(feat/ministerial-ranks,时间序)
+
+| Hash | 主题 | 驱动方 |
+|---|---|---|
+| f1184bd | E5 部级阶梯:5 部门扩至副部/正部,概率提名+连环提名+高层加成(+13 单测) | 用户需求 |
+| 7d2570f | E5 实验报告 + v5 重跑/审计 + 全套活文档与图同步(m1-m4 新图,Demo 重生成) | 验证闭环 |
+| ⟦merge⟧ | **Merge feat/ministerial-ranks 合入 main** | — |
+
 ## 如何用 git 验证
 
 ```bash
 git log --oneline --reverse 2596870..f0d9847    # Phase 1 全部 commit
 git log --oneline --reverse f0d9847..e4fa8f5    # Phase 2 全部 commit
 git log --oneline --reverse e4fa8f5..c6e6ddf    # Phase 3 全部 commit
+git log --oneline --reverse c6e6ddf..main       # Phase 4 全部 commit
 git show <hash>                                  # 任意 commit 的动机(message)与 diff
 git show <hash> --stat                           # 只看改动文件清单
 git diff 2596870 f0d9847 --shortstat             # Phase 1 总差异:81 文件
 git diff f0d9847 e4fa8f5 --shortstat             # Phase 2 总差异:99 文件
 git diff e4fa8f5 c6e6ddf --shortstat             # Phase 3 总差异:133 文件
-git log --graph --oneline 2596870..c6e6ddf       # 三阶段分支拓扑
+git diff c6e6ddf main --shortstat                # Phase 4 总差异
+git log --graph --oneline 2596870..main          # 四阶段分支拓扑
 ```
 
 每章末尾另附该阶段的专属验证命令(查 `data/rollout.db`、重跑扫描/复核/压测/上界分析等)。所有文档结论均可用上述命令与仓库内 `data/` 原始数据复验;两轮审计驱动的返工与已知产品级观察均在报告中如实记录,未作修饰。

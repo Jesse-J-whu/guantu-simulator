@@ -22,6 +22,7 @@ import {
   isReviewStep,
   isMinisterialRank,
   MINISTERIAL_NOMINATION_CHANCE,
+  MINISTERIAL_COSTS,
   HIGH_RANK_POINT_BONUS,
   PROMOTION_COSTS,
   DIFFICULTY_FACTOR,
@@ -185,6 +186,7 @@ const out = {
   maxSteps: MAX_STEPS,
   reviewSteps: Array.from({ length: MAX_STEPS }, (_, i) => i + 1).filter(isReviewStep),
   promotionCosts: PROMOTION_COSTS,
+  ministerialCosts: MINISTERIAL_COSTS,
   difficultyCostFactor: DIFFICULTY_FACTOR,
   ministerialNominationChance: MINISTERIAL_NOMINATION_CHANCE,
   highRankPointBonus: HIGH_RANK_POINT_BONUS,
@@ -196,10 +198,15 @@ for (const dept of DEPARTMENTS) {
   const starFactor = 1 - (dept.ratings.promotion - 3) * 0.06;
   for (const difficulty of DIFFS) {
     // 与模拟(promotionCost)同源,避免「行为 1.2、报告 1.3」的口径分裂。
+    // 部级目标(副部/正部)用 MINISTERIAL_COSTS 保证金口径。
     const diffFactor = DIFFICULTY_FACTOR[difficulty];
-    const costs = Array.from({ length: ladderLen - 1 }, (_, r) =>
-      Math.max(6, Math.round(PROMOTION_COSTS[Math.min(r, PROMOTION_COSTS.length - 1)] * diffFactor * starFactor)),
-    );
+    const costs = Array.from({ length: ladderLen - 1 }, (_, r) => {
+      const target = dept.ranks[r + 1];
+      const base = isMinisterialRank(target)
+        ? MINISTERIAL_COSTS[target === '副部级' ? 0 : 1]
+        : PROMOTION_COSTS[Math.min(r, PROMOTION_COSTS.length - 1)];
+      return Math.max(6, Math.round(base * diffFactor * starFactor));
+    });
     const row: Record<string, unknown> = {
       deptId: dept.id,
       deptName: dept.name.split('（')[0],

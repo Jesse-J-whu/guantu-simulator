@@ -35,6 +35,8 @@ data/*.db-shm
 data/*.db-wal
 # 大规模 rollout 全量轨迹(~800MB,留盘不入库)
 data/rollout-traj/
+# E5 改前 v4 终态整目录备份(~566MB,零漂移比对基准,留盘不入库)
+data/rollout-v4/
 
 # Test artifacts
 coverage/

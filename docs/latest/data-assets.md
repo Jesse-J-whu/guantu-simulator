@@ -1,7 +1,7 @@
 # 数据资产与后台数据呈现
 
 > 活文档:代码/脚本变更时必须同步更新本文,维护规则见
-> [docs/README.md](../README.md)。基线:main@e4fa8f5(2026-08-21)。
+> [docs/README.md](../README.md)。基线:main@c6e6ddf(2026-08-23)→ E5 部级阶梯(2026-08-24)。
 
 ## 目录
 
@@ -21,7 +21,7 @@
 | 层 | 文件 | 规模 | 写入者 | 角色 |
 |---|---|---|---|---|
 | 事实层 | `data/rollout-traj/<部门>-<难度>.jsonl` | 39 文件 × 500 行,共 ~526MB | rollout driver | 每行=一局完整 24 步(标题/正文/选项/效果/属性/职级全文),**不可变的原始事实** |
-| 分析层 | `data/rollout.db` | players 19,500 / steps 468,000 / audits 3(v4 定点) | driver + `rollout-recheck.mts` 重算回写 | 结构化合规指标与聚合,审计与报告的查询层(v4:hard 成本系数 1.2) |
+| 分析层 | `data/rollout.db` | players 19,500 / steps 468,000 / audits 3(v5 定点) | driver + `rollout-recheck.mts` 重算回写 | 结构化合规指标与聚合,审计与报告的查询层(v5:部级阶梯+提名制) |
 | 生产层 | `data/rollout-server.db` | visits 994,501 / sessions 19,500 / choices 468,000 | 服务端 `/api/track/*` 生产路径 | 与线上 `guantu.db` 同构的留存库,rollout 期间独立建库 |
 
 设计原则:**recheck 不信任 driver 的运行时计数**,从 JSONL 事实层独立重算后回写
@@ -33,6 +33,13 @@
 含 rank0-rank6 终局秩次与四策略均值)与 `ceiling-hard1.3.json` / `ceiling-hard1.2.json`
 (`scripts/promotion-ceiling.mts` 200 种子确定性上界,详见
 [experiments/exp-promotion-balance.md](../experiments/exp-promotion-balance.md))。
+
+**E5 部级阶梯数据 `data/ministerial/`**(入库):`ceiling-v5.json`(200 种子 × 39
+组合的 P(副部)/P(正部)/提名落空/有效成本推演,部级常数全记录在 meta),详见
+[experiments/exp-ministerial-ranks.md](../experiments/exp-ministerial-ranks.md)。
+**v4 终态备份 `data/rollout-v4/`**(不入库,~530MB):E4 的 rollout.db/summary/
+rollout-traj 整目录快照,v5 全量重跑前的「改前」轨迹,零漂移比对的基准
+(tongzhan-hard 500 人逐字段比对 0 差异)。
 
 ## 表结构明细
 
@@ -52,7 +59,7 @@
 | `title_dup` / `choice_dup` / `desc_dup` | 2 文案不重复 | 局内标题 bigram 相似度 ≥0.55 / 选项、正文相似度 ≥0.8 |
 | `generic_titles` | 2 套话治理 | 标题命中套话黑名单(如「暗流涌动」) |
 | `attr_zero_offered` / `attr_not_applied` | 3 属性变化 | 全零效果选项卡 / clamp(前值+效果) ≠ 实际值(0/100 边界已豁免) |
-| `rank_residual` / `illegal_rank_change` | 4 职级事实 | 引擎修正后仍有残留 / 职级非晋升 +1 跳变 |
+| `rank_residual` / `illegal_rank_change` | 4 职级事实 | 引擎修正后仍有残留 / 职级非晋升不变、晋升 +1,或部级连环提名 +2(终点须为部级秩,E5 起) |
 
 ### rollout.db — steps(468,000 行)与 audits(39 行)
 
@@ -62,8 +69,9 @@ choice_count/chosen_idx/attr_nonzero/promoted/rank_after/rank_fixes`),
 `audits`:审计 subagent 结论(`verdict/players_total/players_deep_read/
 violations/violation_detail/summary`),由 `scripts/rollout-audit-collect.mjs`
 汇入(先清空再插,幂等;`AUDIT_DIR`/`OUT` 环境变量可选多套审计)。
-当前表内为 **v4 定点 3 行**(E4,`data/rollout-audit-v4/`);v3 的 39 组合
-全量审计归档在 `data/rollout-audit/` 与 `data/rollout-audit-summary.json`。
+当前表内为 **v5 定点 3 行**(E5,`data/rollout-audit-v5/`:组织部-easy 主通道/
+发改委-easy 侧通道/统战-hard 对照);v4 定点审计归档 `data/rollout-audit-v4/`,
+v3 的 39 组合全量审计归档在 `data/rollout-audit/` 与 `data/rollout-audit-summary.json`。
 
 ### rollout-server.db — 生产三表(与线上 guantu.db 同构)
 

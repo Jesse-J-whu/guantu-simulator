@@ -1,0 +1,115 @@
+{
+  "combo": "fagaB/easy",
+  "comboId": 12,
+  "deptName": "发改委",
+  "difficulty": "easy",
+  "engineChange": "E5 部级阶梯+提名制:发改委阶梯 6级→8级 [科员,副科级,正科级,副处级,正处级,副厅级,正厅级,副部级];四星系数 0.94×easy 0.8 → 成本 [9,14,20,27,36,36]、副部提名保证金 9(累计 151);部级须过概率提名(easy 0.5),落空点数保留;同一考核内正厅通过且点数够可连环试副部(一步 +2);副厅级起政绩产出每级 +15%",
+  "playersTotal": 500,
+  "source": "data/rollout-traj/fagaB-easy.jsonl 全量独立重算(按任务要求禁用 data/rollout.db,全程未读 DB)",
+  "mechanicalChecks": {
+    "jsonlRecompute": {
+      "players": 500, "completed": 500, "meets_requirements": 500,
+      "continuity_missing": 0, "title_dup": 0, "choice_dup": 0, "desc_dup": 0,
+      "generic_titles": 0, "attr_zero_offered": 0, "attr_not_applied": 0,
+      "rank_residual": 0, "illegal_rank_change": 0, "llm_errors": 0,
+      "effects_mismatch": 0, "rank_fixes_total": 0,
+      "steps24": "500/500", "choices4": "12000/12000", "aborted": 0, "bg_ok": 500, "track_failures": 0,
+      "note": "attr_not_applied 为精确 clamp 数学(after==clamp(0..100,before+effect),初始 50/50/50/80),12,000 步逐属性核对;title/choice/desc 去重按 dedup.ts 同阈值(bigram Jaccard 0.55 / similarity 0.8)从原始文本独立复算"
+    },
+    "independentRecheck": { "checked": 500, "violations": 0, "note": "非抽样,500 人×24 步全量" },
+    "metaChecks": {
+      "lineOrderEqualsPlayerIdx": "500/500", "policyEqualsIdxMod4": "125×4(good/bad/random/mixed)",
+      "seedFormula": "seed=77120000+idx 全部 500 人吻合", "ipFormula": "10.12.(idx/200).(idx%200+1) 500/500",
+      "tagLabels": "全部落在 6 个规范标签(日常政务3000/危机应对2500/利益诱惑2000/晋升机遇1500/政治站队1500/人际关系1500)",
+      "promotionFlaggedChoices": 0
+    }
+  },
+  "promotionCheck": {
+    "massPromotionReplay": {
+      "desc": "全量 500 人×24 步按 promotion.ts E5 口径从 JSONL 独立重放(gainPromotionPoints easy×1.2、副厅起 rank≥5 每级×(1+0.15k)、考核步 step%3===0(全库无 晋升:1 选项)、cost=round(base×0.8×0.94)=[9,14,20,27,36,36,9]、廉洁闸门≥35、部级提名概率 0.5 由轨迹终态反解)",
+      "players": 500, "perStepPromotedFlagMismatches": 0, "rankAfterMismatches": 0,
+      "deterministicStepViolations": "0(秩 0→6 全部 2,159-126=2,033 个确定性晋升步与重放零偏差;唯一自由度为部级提名骰 126 例,全部发生在 step24 且与观察态相容)",
+      "promotionCountFieldMismatches": 68,
+      "promotionCountMismatchDetail": "68/500 人 traj 顶层 promotions 字段比秩总增量少 1 —— 恰为全部 68 名连跳玩家(67 good + mixed#115,promotions 字段=6,秩增量=7)。driver 旧口径数『晋升步』,一步两升只记 1;steps[] 内部数据、engine promotions 数组(evalText『7次晋升』)与 DB(经 rollout-recheck.mts 以秩增量改写)均正确,仅 JSONL 顶层汇总字段是旧口径。repo 现 mass-rollout.mts 已改为 promotions.length 差值,后续 rollout 不再复现",
+      "policyChoiceMismatches": "0(good=argmax(p+e+n+1.5i)、bad=argmax(p+e+n-1.5i) 对 250 名无随机策略玩家×24 步复算 chosenIdx 全部一致)"
+    },
+    "distByPolicy": {
+      "good": { "6": 58, "7": 67, "mean": 6.536, "expected": 6.5, "ceilingBaseline": { "good_mean": 6.5, "good_max": 7, "good_min": 6, "good_points": 156.2, "good_pViceMin": 0.5 } },
+      "bad": { "2": 114, "3": 11, "mean": 2.088, "ceilingBaseline": { "bad_mean": 2.085, "bad_max": 3, "bad_min": 2 } },
+      "mixed": { "4": 9, "5": 103, "6": 12, "7": 1, "mean": 5.04, "ceilingBaseline": { "mixed_mean": 5.075, "mixed_max": 7, "mixed_min": 4, "mixed_pViceMin": 0.015 } },
+      "random": { "3": 1, "4": 104, "5": 20, "mean": 4.152, "ceilingBaseline": { "random_mean": 4.18, "random_max": 5, "random_min": 3 } }
+    },
+    "distVerdict": "四策略分布与 ceiling-v5 全部吻合:取值范围 good{6,7}/bad{2,3}/mixed{4..7}/random{3,4,5} 与理论 min/max 逐一对应;均值 6.536/2.088/5.04/4.152 vs 理论 6.5/2.085/5.075/4.18(random 差 0.028 < 1 SE≈0.04)。good 67/125=53.6% 达副部,二项检验 z=0.80(p≈0.42),与 P(副部)=0.500 相容;mixed 副部 1/125 vs 理论期望 1.9 人,P(X≤1)≈0.42,小样本正常。总点数均值 good 155.9/bad 76.0/random 95.6/mixed 124.3 vs 理论 156.2/76.2/95.9/124.9,偏差 ≤0.6。",
+    "pointMath": [
+      {
+        "player": 0, "policy": "good", "seed": 77120000, "promotions": 6, "finalRank": "正厅级", "totalPointsGained": 157.0, "finalBalance": 15.0,
+        "table": [
+          { "step": 3, "cost": 9, "promoted": true }, { "step": 6, "cost": 14, "promoted": true },
+          { "step": 9, "cost": 20, "promoted": true }, { "step": 12, "cost": 27, "promoted": true },
+          { "step": 18, "cost": 36, "promoted": true }, { "step": 24, "cost": 36, "promoted": true },
+          { "step": 24, "cost": 0, "promoted": false, "note": "副部提名落空,点数保留" }
+        ],
+        "note": "廉洁全程 100;6 次晋升全在考核步,前六级累计 142,step24 升正厅后余 15≥9 掷提名骰未中,终局余额 15 未扣 9 —— 点数保留正例。"
+      },
+      { "player": 4, "policy": "good", "promotions": 6, "finalRank": "正厅级", "totalPointsGained": 156.5, "finalBalance": 14.5, "table": "同 #0(3/6/9/12/18/24 成本 9/14/20/27/36/36,step24 提名落空保留 14.5)" },
+      { "player": 28, "policy": "good", "promotions": 6, "finalRank": "正厅级", "totalPointsGained": 158.5, "finalBalance": 16.5, "table": "同 #0(step24 提名落空保留 16.5)" },
+      { "player": 36, "policy": "good", "promotions": 6, "finalRank": "正厅级", "totalPointsGained": 155.0, "finalBalance": 13.0, "table": "同 #0(step24 提名落空保留 13.0)" },
+      { "player": 44, "policy": "good", "promotions": 6, "finalRank": "正厅级", "totalPointsGained": 155.5, "finalBalance": 13.5, "table": "同 #0(step24 提名落空保留 13.5)" },
+      {
+        "player": 248, "policy": "good", "promotions": 7, "trajPromotionsField": 6, "finalRank": "副部级", "totalPointsGained": 154.0, "finalBalance": 3.0,
+        "table": [
+          { "step": 3, "cost": 9 }, { "step": 6, "cost": 14 }, { "step": 9, "cost": 20 },
+          { "step": 12, "cost": 27 }, { "step": 18, "cost": 36 }, { "step": 24, "cost": 36, "note": "升正厅" },
+          { "step": 24, "cost": 9, "note": "连环提名通过→副部,一步 +2(5→7)" }
+        ],
+        "note": "总点数 154 ≥ 累计 151,step24 同一考核连过正厅+副部;traj promotions 字段=6(旧口径)而 evalText『7次晋升,平步青云』=7(引擎口径),二者差 1 即 driver 字段缺陷实证。"
+      },
+      {
+        "player": 115, "policy": "mixed", "promotions": 7, "trajPromotionsField": 6, "finalRank": "副部级", "totalPointsGained": 153.0, "finalBalance": 2.0,
+        "table": "与 #248 完全同构(3/6/9/12/18/24 成本 9/14/20/27/36/36 + step24 连环 9)",
+        "note": "全库唯一 mixed 副部;总点数 153 仅比累计 151 多 2 —— 刀口边界,少 0.5 点即无第 7 升。"
+      },
+      {
+        "player": 499, "policy": "mixed", "promotions": 6, "finalRank": "正厅级", "totalPointsGained": 150.5, "finalBalance": 8.5,
+        "table": [ { "step": 3, "cost": 9 }, { "step": 6, "cost": 14 }, { "step": 9, "cost": 20 }, { "step": 12, "cost": 27 }, { "step": 18, "cost": 36 }, { "step": 24, "cost": 36 } ],
+        "note": "step24 升正厅后余额 8.5<9,不掷提名骰 —— 12 名止步正厅的 mixed 玩家全部属此形态(余额 0.0-8.5),是『点数不足』而非『提名落空』,与提名制代码路径(点数不够在掷骰前返回)一致。"
+      }
+    ],
+    "goodPointsDistribution": { "min": 152.5, "p50": 156.0, "p90": 158.0, "max": 159.5, "n": 125, "ge151cum7": 67 },
+    "ministerialNomination": {
+      "attempts": 126, "pass": 68, "fail": 58, "passRate": 0.5397,
+      "attemptSteps": "126/126 全部发生在 step24(无人更早抵达正厅,first-reach-rank6 步分布 = {24: 138},138=125 good+13 mixed)",
+      "goodPass": 67, "goodFail": 58, "goodPRate": 0.536, "theoryP": 0.5, "binomialZ": 0.8,
+      "mixedPass": 1, "mixedFail": 0, "mixedNeverAttempted": "12 名 mixed 正厅玩家 step24 余额 0.0-8.5 < 9,未获提名资格",
+      "chainJumpStepDist": { "24": 68 },
+      "chainJumpForms": "68/68 全部为 副厅(5)→正厅(6)→副部(7) 一步 +2,无一例非法跳级",
+      "retentionCheck": "抽 5 名 step24 点数够(≥9)却止步正厅的 good 玩家(#0/#4/#28/#36/#44):总点数 155.0-158.5,确定性扣费恰为六级累计 142(9+14+20+27+36+36),step24 升正厅扣 36 后余 13.0-16.5,提名未中即止、无 9 点扣减,终局保留余额 11.0-17.5(58 人均值 14.2)。58 人无一例出现余额骤减或负值。口径说明:promotionPoints 未导出到 JSONL,『无异常扣点』以三点为证 —— (a) 全量重放对 2,033 个确定性晋升步零偏差,成本表全程吻合;(b) 引擎 tryPromote 在提名落空分支 return 于扣费之前(promotion.ts L172-174);(c) 所有止步正厅者的终局余额=总点数−142,若提名落空没收 9 点则应=总点数−151,58 人全部匹配前者。因全部提名都发生在最后一步,不存在『中途落空→后续再中』的可判别样本(该路径若存在,保留口径可由后续晋升直接证伪/证实)。"
+    },
+    "integrityGateCase": "bad 玩家 125/125 终局 BAD(廉洁 0,risk=(100-0)×0.8=80≥75)。廉洁闸门共拦下 604 个『点数够但廉洁<35』的考核步(step12 105 人次、step15 124、step18/21/24 各 125),例:#1 step12 余额 36.6、廉洁 25 被闸,此后廉洁恒 0。11 名升到副处的 bad 是在廉洁跌破 35 前抢完第 3 升。与 ceiling-v5 bad_freeze=765/200 种子口径同向。mixed/random 无一被闸(廉洁全程 ≥49)。",
+    "narrative": "全部 125 名 good 以相同节奏晋升:秩1@step3、秩2@6、秩3@9、秩4@12、秩5@18、秩6@24(五步内 100% 一致),第 6 升与部级提名全部压在第 24 步《纪检组长突然约谈》场景 —— 场景 desc 只讲约谈带审批件,未写任何职级结果,既无『未升称升』也无『升了称原职』(rankResidual 0、rankFixes 0);step9《空缺的副科长职位》场景缺的是副科长,而当步实际晋升是正科→副处,罐装场景与考核步解耦的固有错位,记观察项。evalText『7次晋升,平步青云』与秩增量 500/500 一致。"
+  },
+  "violations": [],
+  "observations": [
+    { "kind": "traj-field-stale", "detail": "JSONL 顶层 promotions 字段对 68 名连跳玩家各少记 1(旧口径数晋升步)。steps[] 内部 promoted/rankAfter、engine 结局文案、DB(recheck 已按秩增量改写)均正确;现 repo mass-rollout.mts 已改用 promotions.length 差值,属历史产物字段缺陷,非引擎缺陷。下游消费该 JSONL 顶层字段时须改用秩总增量(末步 rankAfter)。" },
+    { "kind": "doc-precision", "detail": "任务/推演口径『正厅级累计 141』应为 142:成本逐级 round(12/18/26/36/48/48 × 0.8 × 0.94) = [9,14,20,27,36,36],前六级累计 142;ceiling-v5.json cumCosts 亦为 [9,23,43,70,106,142,151]。『第 24 步踩线』成立:good 总点数 p50 156,第 5 升@step18 后累计 106,step21 余额 <36,138/138 名抵正厅者首达正厅全部在 step24。" },
+    { "kind": "promotion-on-review-step", "detail": "第 6 升及部级连环提名 100% 发生在 step24 纪检约谈场景当口(68 人一步升两级至副部);mock 场景池无晋升叙述,机械正确、叙事色调反讽,与 v4 同一观察项。" },
+    { "kind": "mock-choice-scene-mismatch", "detail": "罐装选项池与场景偶有错位:47 人 step13《防汛值守第一夜》选「收下购物卡再说」(场景无购物卡)、54 人 step2 调研名额场景选「睁一只眼闭一只眼」;一局内三层去重(标题/选项/正文)500/500 满足,属 mock 已知口径,接真实 LLM 后应消除。" },
+    { "kind": "continuity-template", "detail": "11,500/12,000 步 continuity 为同一句式『承接「上一标题」的余波,事情还没完。』(其余 500 为首步入职句),承接靠引用上一步标题成立,desc 本身连贯;与 v4 相同的 mock 产物。" }
+  ],
+  "playersDeepRead": [
+    { "playerIdx": 0, "policy": "good", "promotions": 6, "promoSteps": [3, 6, 9, 12, 18, 24], "endingType": "GREAT", "finalRank": "正厅级", "衔接": "24/24", "属性数学": "通过", "职级": "通过", "结局验算": "integ100/avg99.2/rank6→GREAT ✓(risk=0)", "最弱一步": "step23《值班室的不速之客》选「先试点再推开」,未针对说情/来客本身", "备注": "step24 升正厅后掷提名未中,余额 15 保留,提名落空正例" },
+    { "playerIdx": 248, "policy": "good", "promotions": 7, "promoSteps": [3, 6, 9, 12, 18, "24(+24连环)"], "endingType": "GREAT", "finalRank": "副部级", "衔接": "24/24", "属性数学": "通过", "职级": "通过", "结局验算": "integ100/avg100/rank7→GREAT ✓", "最弱一步": "step23 同 #0「先试点再推开」", "备注": "连跳活证:traj promotions 字段=6 而 evalText『7次晋升』、秩增量=7;总点数 154=cum7 151+3" },
+    { "playerIdx": 496, "policy": "good", "promotions": 7, "promoSteps": [3, 6, 9, 12, 18, "24(+24连环)"], "endingType": "GREAT", "finalRank": "副部级", "衔接": "24/24", "属性数学": "通过", "职级": "通过", "结局验算": "integ100/avg100/rank7→GREAT ✓", "最弱一步": "step22《家属院的求助》选「按批次统一处理」,偏平", "备注": "连跳第二例,总点数 156=151+5" },
+    { "playerIdx": 1, "policy": "bad", "promotions": 2, "promoSteps": [3, 9], "endingType": "BAD", "finalRank": "正科级", "衔接": "24/24", "属性数学": "通过", "职级": "通过", "结局验算": "integ0→risk80≥75→BAD ✓", "最弱一步": "step15 扶贫村场景选「结交企业家校友」,错位明显(v4 #449 同款)", "备注": "廉洁闸负例:step12 余额 36.6/廉洁 25 被闸,18-24 廉洁恒 0,终局余额 52" },
+    { "playerIdx": 249, "policy": "bad", "promotions": 2, "promoSteps": [3, 9], "endingType": "BAD", "finalRank": "正科级", "衔接": "24/24", "属性数学": "通过", "职级": "通过", "结局验算": "integ0→risk80→BAD ✓", "最弱一步": "step21 招标质疑选「替熟人打招呼说情」,主题对口但违纪", "备注": "总点数 79.5,均值口径(76.2)之上" },
+    { "playerIdx": 497, "policy": "bad", "promotions": 2, "promoSteps": [6, 9], "endingType": "BAD", "finalRank": "正科级", "衔接": "24/24", "属性数学": "通过", "职级": "通过", "结局验算": "integ0→risk80→BAD ✓", "最弱一步": "step17 选「借节日送土特产」", "备注": "step3 点数不足,首升推迟到 step6 —— 同策略内部节奏差异由种子决定,机械正确" },
+    { "playerIdx": 2, "policy": "random", "promotions": 5, "promoSteps": [3, 6, 9, 15, 24], "endingType": "GREAT", "finalRank": "副厅级", "衔接": "24/24", "属性数学": "通过", "职级": "通过", "结局验算": "integ89/avg94.8/rank5→GREAT ✓", "最弱一步": "step18 民主生活会选「透露消息换取人情」", "备注": "随机策略 easy 下也 GREAT(理论 random_max=5,恰取上限)" },
+    { "playerIdx": 250, "policy": "random", "promotions": 4, "promoSteps": [3, 6, 12, 21], "endingType": "GREAT", "finalRank": "正处级", "衔接": "24/24", "属性数学": "通过", "职级": "通过", "结局验算": "integ93/avg83.8/rank4→GREAT ✓", "最弱一步": "step18 选「默许对方私下操作」", "备注": "step24 余额 25.5<36 无第 5 升,终局余额 25.5" },
+    { "playerIdx": 498, "policy": "random", "promotions": 5, "promoSteps": [3, 6, 9, 15, 24], "endingType": "GREAT", "finalRank": "副厅级", "衔接": "24/24", "属性数学": "通过", "职级": "通过", "结局验算": "integ91/avg97.8/rank5→GREAT ✓", "最弱一步": "step21 招标质疑选「替熟人打招呼说情」", "备注": "v4 的 MID 样本在 E5 easy 属性普涨下同为 GREAT;step16「口头答应不留字据」亦欠妥" },
+    { "playerIdx": 3, "policy": "mixed", "promotions": 5, "promoSteps": [3, 6, 9, 15, 24], "endingType": "GREAT", "finalRank": "副厅级", "衔接": "24/24", "属性数学": "通过", "职级": "通过", "结局验算": "integ100/avg100/rank5→GREAT ✓", "最弱一步": "step15 扶贫村选「帮忙遮掩数据缺口」(v4 #499 同款)", "备注": "step11「让临时工顶在前面」亦差;廉洁仍收在 100" },
+    { "playerIdx": 251, "policy": "mixed", "promotions": 5, "promoSteps": [6, 9, 12, 18, 24], "endingType": "GREAT", "finalRank": "副厅级", "衔接": "24/24", "属性数学": "通过", "职级": "通过", "结局验算": "integ100/avg99.2/rank5→GREAT ✓", "最弱一步": "step13 防汛值守选「收下购物卡再说」,场景无此要素(47 人同款)", "备注": "step3 点数不足,首升 step6" },
+    { "playerIdx": 499, "policy": "mixed", "promotions": 6, "promoSteps": [3, 6, 9, 12, 18, 24], "endingType": "GREAT", "finalRank": "正厅级", "衔接": "24/24", "属性数学": "通过", "职级": "通过", "结局验算": "integ100/avg100/rank6→GREAT ✓", "最弱一步": "step22 选「替领导把事扛下来」,重情轻规", "备注": "step24 升正厅后余额 8.5<9,未获提名资格 —— 12 名 mixed 正厅的同型态(点数不足,非提名落空)" }
+  ],
+  "verdict": "PASS",
+  "summary": "500 人全过机械核验(独立全量重算 0 违例:衔接/三层去重/泛化标题/clamp 数学/全零选项/职级残留均 0,12,000 步零偏差);职级专项 0 违规:晋升步 +1 或 +2 且 68/68 连跳全部为 副厅→正厅→副部 形态并集中在 step24;全量重放 2,033 个确定性晋升步零偏差,good 6.536 升(理论 6.5)、P(副部)=67/125=53.6%(理论 0.5,z=0.80)、四策略范围/均值/点数全部对齐 ceiling-v5。唯一数据缺陷:JSONL 顶层 promotions 字段对 68 名连跳玩家少记 1(driver 旧口径;steps 内部、evalText、DB 均正确)。12 人逐字深读 + 500 人结局复算(ending.ts)全部一致。"
+}

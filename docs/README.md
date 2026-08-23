@@ -13,7 +13,7 @@
 | 改前端页面与交互 | [latest/frontend.md](latest/frontend.md) |
 | 查数据:轨迹/统计/数据库表结构 | [latest/data-assets.md](latest/data-assets.md) |
 | 看某个部门的玩家轨迹 Demo(13 篇,图文) | [demos/](demos/README.md) |
-| 复现实验(19,500 玩家 rollout / 真 GLM 多样性 / 压测 / 晋升平衡调优) | [experiments/](experiments/README.md) |
+| 复现实验(19,500 玩家 rollout / 真 GLM 多样性 / 压测 / 晋升平衡调优 / 部级阶梯扩展) | [experiments/](experiments/README.md) |
 | 了解每一版 commit 为什么改、怎么验证的 | [dev-history/](dev-history/README.md) |
 
 ## 文档地图
@@ -37,15 +37,18 @@ docs/
 │   ├── exp-rollout-19500.md   19,500 玩家大规模用户测试
 │   ├── exp-diversity-realglm.md  真实 GLM 多样性验证
 │   ├── exp-loadtest.md        压测与容量修复(含 stats TTL 前后对照)
-│   └── exp-promotion-balance.md  晋升平衡调优(上界分析 + 1.3→1.2 + v4 重跑)
+│   ├── exp-promotion-balance.md  晋升平衡调优(上界分析 + 1.3→1.2 + v4 重跑)
+│   └── exp-ministerial-ranks.md  部级阶梯扩展(处级封顶+提名制 + v5 重跑零漂移)
 ├── dev-history/               开发史:每个 commit 的动机/改动/验证
 │   ├── phase-1.md             算法大修 + 真 GLM 验证(20 commit)
 │   ├── phase-2.md             大规模用户测试(11 commit)
-│   └── phase-3.md             文档基建 + 官职显示 + E4 晋升平衡调优(12 commit)
+│   ├── phase-3.md             文档基建 + 官职显示 + E4 晋升平衡调优(12 commit)
+│   └── phase-4.md             E5 部级阶梯:副部/正部 + 概率提名 + v5 重跑
 └── assets/                    全部插图(脚本生成,可复现)
     ├── global/                10 张全局图(g01架构 … g10审计热图)
     ├── demos/                 39 张部门图(每部门×3)
     ├── experiments/promo-balance/  4 张晋升平衡图(预算vs成本/新旧对比/直方图/难度×策略)
+    ├── experiments/ministerial-ranks/  4 张部级阶梯图(成本曲线/理论概率/职级迁移/零漂移护栏)
     └── user-journey/          8 张真实浏览器截图(E2E)
 ```
 

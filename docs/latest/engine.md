@@ -1,8 +1,8 @@
 # 官途模拟器 · 游戏引擎与算法详解
 
-> 活文档:代码变更时必须同步更新本文,维护规则见 [docs/README.md](../README.md)。基线:main@e4fa8f5(2026-08-21)
+> 活文档:代码变更时必须同步更新本文,维护规则见 [docs/README.md](../README.md)。基线:main@c6e6ddf(2026-08-23)→ E5 部级阶梯(2026-08-24)
 
-**读者画像:要修改算法的人。** 本文按「数据模型 → 一轮完整流程 → 各子系统算法」组织,所有代码块均为仓库真实代码(标注 `文件:行号`,基于基线 e4fa8f5),所有机制均可在对应文件中逐行核对。
+**读者画像:要修改算法的人。** 本文按「数据模型 → 一轮完整流程 → 各子系统算法」组织,所有代码块均为仓库真实代码(标注 `文件:行号`,基于基线 c6e6ddf + E5),所有机制均可在对应文件中逐行核对。
 
 ## 目录
 
@@ -306,6 +306,9 @@ export const MINISTERIAL_NOMINATION_CHANCE = { easy: 0.5, normal: 0.45, hard: 0.
 > (`tryPromoteChain`)。副厅级起政绩产出每级 +15%(平台越大成绩越显眼)。
 > 200 种子理论推演:`easy+最优` P(副部级)≈50%、组织部 P(正部级)≈28.5%,
 > normal/hard 点数预算(≈127/≈101)到不了正厅级,部级零命中,原均衡不动。
+> 19,500 人 v5 实测:五部门 easy+good P(部级)=0.448~0.536(组织部含正部
+> 0.248),bad/random 及 normal/hard 恒 0;normal/hard 与未扩部门晋升均值
+> 与 v4 逐比特相等(部级骰子只在其可达时消耗随机数)。
 > 完整推导与 19,500 人实测见 [experiments/exp-ministerial-ranks.md](../experiments/exp-ministerial-ranks.md)。
 
 > **hard 1.3→1.2 的调参依据**(2026-08-22 晋升平衡分析,完整推导见
@@ -344,7 +347,7 @@ return Math.max(6, Math.round(base * diff * deptFactor));
 
 ![人均晋升次数](../assets/global/g04-promotions.png)
 
-同策略 easy > normal > hard、同难度 good > mixed > random > bad,两个效应都单调——难度系数(成本 ×0.8/×1.0/×1.2 与挣点 ×1.2/×1.0/×0.8)和策略(净效果与廉洁加分)各自真实生效。难度 × 策略均值(good/mixed/random/bad,v4 重跑实测):easy 4.08/3.98/3.72/2.06,normal 3.85/3.57/3.10/1.14(与 v3 逐组合零变化);hard 3.16/2.90/2.38/1.00(旧 1.3 时 2.92/2.80/2.16/1.00;委办/组织部/纪委三个五星部门 good 由恒 3.00 抬至 4.00,其余部门不变,重跑验证见 [experiments/exp-promotion-balance.md](../experiments/exp-promotion-balance.md#7-全量重跑验证19500-人))。
+同策略 easy > normal > hard、同难度 good > mixed > random > bad,两个效应都单调——难度系数(成本 ×0.8/×1.0/×1.2 与挣点 ×1.2/×1.0/×0.8)和策略(净效果与廉洁加分)各自真实生效。难度 × 策略均值(good/mixed/random/bad,v5 实测):easy 4.59/4.09/3.72/2.06(v4 为 4.08/3.98/3.72/2.06,good/mixed 抬升全部来自五扩展部门的部级通道,未扩部门与 random/bad 逐组零变化);normal 3.85/3.57/3.10/1.14、hard 3.16/2.90/2.38/1.00(与 v4 逐比特相等,E4 hard 1.2 均衡原样保持,见 [experiments/exp-promotion-balance.md](../experiments/exp-promotion-balance.md#7-全量重跑验证19500-人) 与 [exp-ministerial-ranks.md §8](../experiments/exp-ministerial-ranks.md#8-均衡护栏normalhard-零漂移))。
 
 ## 7. 结局算法(`src/engine/ending.ts`)
 
@@ -520,4 +523,4 @@ python3 scripts/docs-gen/gen_global_charts.py  # 重绘本文四张图(数据源
 
 ---
 
-*本文基线为 `main@e4fa8f5`;修改 `src/engine/` 或 `server/mockLLM.js` 的任何行为变更,必须在同一 commit 更新本文对应小节并刷新基线。*
+*本文基线为 `main@c6e6ddf` + E5 部级阶梯(feat/ministerial-ranks);修改 `src/engine/` 或 `server/mockLLM.js` 的任何行为变更,必须在同一 commit 更新本文对应小节并刷新基线。*
