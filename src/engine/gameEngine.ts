@@ -22,7 +22,7 @@ import { checkEventFreshness, enforceFreshness, findMostSimilarChoice, CHOICE_DU
 import { mergeNPCs, buildSummary, addThread } from './storyMemory.ts';
 import {
   gainPromotionPoints,
-  tryPromote,
+  tryPromoteChain,
   promotionProgress,
   isReviewStep,
 } from './promotion.ts';
@@ -234,7 +234,7 @@ export async function nextEvent(
  * 应用玩家选择:属性变化 → 绩效点 → (突出表现即时考核) → 年度考核 → 时间线与摘要。
  * 返回新状态 + 即时反馈数据。
  */
-export function applyChoice(state: GameState, choiceIdx: number): ApplyResult {
+export function applyChoice(state: GameState, choiceIdx: number, rng: RNG = new MathRandom()): ApplyResult {
   if (state.ended) throw new Error('对局已结束,不能再作选择');
   const next = structuredClone(state);
   const event = next.currentEvent;
@@ -251,20 +251,28 @@ export function applyChoice(state: GameState, choiceIdx: number): ApplyResult {
   next.attrs.network = clamp(next.attrs.network + effect.network);
   next.attrs.integrity = clamp(next.attrs.integrity + effect.integrity);
 
-  // 2) 晋升绩效点。
-  const pointsGained = gainPromotionPoints(effect, event.tag, next.difficulty);
+  // 2) 晋升绩效点(含高层加成)。
+  const pointsGained = gainPromotionPoints(effect, event.tag, next.difficulty, next.rank);
   next.promotionPoints += pointsGained;
 
   // 3) 突出表现选项(晋升:1)立即触发考核。
-  let promotion = effect.promotion > 0 ? tryPromote(next, 'choice') : null;
+  let promotion = null as ApplyResult['promotion'];
+  let nominationFailed = false;
+  if (effect.promotion > 0) {
+    const outcome = tryPromoteChain(next, 'choice', rng);
+    promotion = outcome.record;
+    nominationFailed = outcome.deferred === 'nomination';
+  }
 
   // 4) 推进步数与年份。
   next.step += 1;
   next.year += 1;
 
-  // 5) 年度考核晋升。
+  // 5) 年度考核晋升(部级可连环提名:副部级通过且点数够时当场连试正部级)。
   if (!promotion && isReviewStep(next.step)) {
-    promotion = tryPromote(next, 'year-review');
+    const outcome = tryPromoteChain(next, 'year-review', rng);
+    promotion = outcome.record;
+    if (outcome.deferred === 'nomination') nominationFailed = true;
   }
 
   // 6) 时间线与摘要。
@@ -298,6 +306,7 @@ export function applyChoice(state: GameState, choiceIdx: number): ApplyResult {
     attrsAfter: { ...next.attrs },
     promoted: promotion !== null,
     promotion,
+    nominationFailed,
     promotionProgress: promotionProgress(next),
     pointsGained,
   };

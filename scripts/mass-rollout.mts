@@ -325,7 +325,7 @@ async function runPlayer(combo: Combo, playerIdx: number): Promise<PlayerResult>
       const rankBefore = next.rank;
       const attrsBefore = next.attrs;
       const idx = pickChoice(policy, event.choices, rng, bias);
-      const result = applyChoice(next, idx);
+      const result = applyChoice(next, idx, rng);
       next = result.state;
       // 诉求3:非零效果必须真实改变属性。属性夹取在 0..100:
       // 已顶在边界的效果(+x 时已 100 / -x 时已 0)改变不了属性属正常,

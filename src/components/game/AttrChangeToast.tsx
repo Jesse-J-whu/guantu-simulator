@@ -6,6 +6,8 @@ import type { ChoiceEffect } from '../../engine/types.ts';
 interface AttrChangeToastProps {
   effects: ChoiceEffect;
   pointsGained: number;
+  /** 部级提名落空(点数保留,来年再试)。 */
+  nominationFailed?: boolean;
   onDismiss: () => void;
 }
 
@@ -16,7 +18,7 @@ const LABELS: Record<string, string> = {
   integrity: '廉洁度',
 };
 
-export function AttrChangeToast({ effects, pointsGained, onDismiss }: AttrChangeToastProps) {
+export function AttrChangeToast({ effects, pointsGained, nominationFailed, onDismiss }: AttrChangeToastProps) {
   useEffect(() => {
     const timer = setTimeout(onDismiss, 2800);
     return () => clearTimeout(timer);
@@ -48,6 +50,13 @@ export function AttrChangeToast({ effects, pointsGained, onDismiss }: AttrChange
           +{pointsGained}
         </span>
       </div>
+      {nominationFailed && (
+        <div className="attr-change-row" data-testid="nomination-failed">
+          <span className="attr-change-label" style={{ color: 'var(--danger, #c0392b)' }}>
+            部级提名未通过 · 点数保留,来年再试
+          </span>
+        </div>
+      )}
     </div>
   );
 }

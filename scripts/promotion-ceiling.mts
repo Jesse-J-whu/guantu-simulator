@@ -17,9 +17,12 @@ import { parseEvent } from '../src/engine/parser.ts';
 import { rebalanceEffects } from '../src/engine/effects.ts';
 import {
   gainPromotionPoints,
-  tryPromote,
+  tryPromoteChain,
   promotionCost,
   isReviewStep,
+  isMinisterialRank,
+  MINISTERIAL_NOMINATION_CHANCE,
+  HIGH_RANK_POINT_BONUS,
   PROMOTION_COSTS,
   DIFFICULTY_FACTOR,
 } from '../src/engine/promotion.ts';
@@ -83,6 +86,10 @@ interface SimResult {
   finalRank: number;
   freezes: number;
   totalPoints: number;
+  /** 部级提名落空次数(点数够、廉洁达标,概率未中)。 */
+  nomFails: number;
+  /** 终局职级名(判部级用)。 */
+  finalTitle: string;
   /** 每次考核步后的 (step, rank, points, frozen)。 */
   reviews: Array<{ step: number; rank: number; points: number; frozen: boolean }>;
 }
@@ -103,6 +110,7 @@ function simulate(
   const bias = 0.5; // mixed 取中性偏置(0.25~0.75 中值)
   let freezes = 0;
   let totalPoints = 0;
+  let nomFails = 0;
   const reviews: SimResult['reviews'] = [];
 
   for (let step = 1; step <= MAX_STEPS; step++) {
@@ -115,7 +123,7 @@ function simulate(
     // --- 选择策略。 ---
     let idx: number;
     if (policy === 'optimal') {
-      idx = argmax(choices, (c) => gainPromotionPoints(c.effect, event.tag, difficulty));
+      idx = argmax(choices, (c) => gainPromotionPoints(c.effect, event.tag, difficulty, state.rank));
     } else if (policy === 'good' || policy === 'bad') {
       idx = argmax(choices, (c) => driverScore(policy, c));
     } else if (policy === 'mixed') {
@@ -127,12 +135,12 @@ function simulate(
     }
     const effect: ChoiceEffect = choices[idx].effect;
 
-    // --- applyChoice 同构:属性 → 点数 → (mock 无 promotion:1) → 考核。 ---
+    // --- applyChoice 同构:属性 → 点数(含高层加成) → (mock 无 promotion:1) → 考核。 ---
     state.attrs.politics = clamp(state.attrs.politics + effect.politics);
     state.attrs.execute = clamp(state.attrs.execute + effect.execute);
     state.attrs.network = clamp(state.attrs.network + effect.network);
     state.attrs.integrity = clamp(state.attrs.integrity + effect.integrity);
-    const gained = gainPromotionPoints(effect, event.tag, difficulty);
+    const gained = gainPromotionPoints(effect, event.tag, difficulty, state.rank);
     state.promotionPoints += gained;
     totalPoints += gained;
     state.step = step;
@@ -145,11 +153,20 @@ function simulate(
         freezes++;
         frozen = true;
       }
-      tryPromote(state, 'year-review');
+      const outcome = tryPromoteChain(state, 'year-review', rng);
+      if (outcome.deferred === 'nomination') nomFails++;
       reviews.push({ step, rank: state.rank, points: state.promotionPoints, frozen });
     }
   }
-  return { promotions: state.promotions.length, finalRank: state.rank, freezes, totalPoints, reviews };
+  return {
+    promotions: state.promotions.length,
+    finalRank: state.rank,
+    freezes,
+    totalPoints,
+    nomFails,
+    finalTitle: state.dept.ranks[Math.min(state.rank, state.dept.ranks.length - 1)],
+    reviews,
+  };
 }
 
 function clamp(v: number): number {
@@ -169,6 +186,8 @@ const out = {
   reviewSteps: Array.from({ length: MAX_STEPS }, (_, i) => i + 1).filter(isReviewStep),
   promotionCosts: PROMOTION_COSTS,
   difficultyCostFactor: DIFFICULTY_FACTOR,
+  ministerialNominationChance: MINISTERIAL_NOMINATION_CHANCE,
+  highRankPointBonus: HIGH_RANK_POINT_BONUS,
   combos: [] as Array<Record<string, unknown>>,
 };
 
@@ -202,6 +221,11 @@ for (const dept of DEPARTMENTS) {
       row[`${policy}_min`] = Math.min(...promos);
       row[`${policy}_freeze`] = results.reduce((a, r) => a + r.freezes, 0);
       row[`${policy}_points`] = Number(mean(results.map((r) => r.totalPoints)).toFixed(1));
+      // 部级概率(阶梯含部级时才有意义;不含部级恒 0)。
+      row[`${policy}_pViceMin`] = Number(mean(results.map((r) => (r.finalTitle === '副部级' ? 1 : 0))).toFixed(3));
+      row[`${policy}_pMin`] = Number(mean(results.map((r) => (isMinisterialRank(r.finalTitle) ? 1 : 0))).toFixed(3));
+      row[`${policy}_pZhengMin`] = Number(mean(results.map((r) => (r.finalTitle === '正部级' ? 1 : 0))).toFixed(3));
+      row[`${policy}_nomFails`] = results.reduce((a, r) => a + r.nomFails, 0);
     }
     out.combos.push(row);
   }

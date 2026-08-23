@@ -289,11 +289,24 @@ mock 的衔接语也只回引 prompt 中真实存在的上一步标题(`server/m
 设计目标(文件头注释):24 步一局,普通玩家升 2-3 级,优秀玩家升 4-5 级,消除「选了半天级别不变」的旧痛点。
 
 ```ts
-export const PROMOTION_COSTS = [12, 18, 26, 36, 48, 62, 78]; // :16 索引=当前职级
-export const REVIEW_INTERVAL = 3;                            // :19 每 3 步年度考核
-export const DIFFICULTY_FACTOR = { easy: 0.8, normal: 1.0, hard: 1.2 }; // :29 成本系数(2026-08-22 hard 1.3→1.2,见下)
-const INTEGRITY_GATE = 35;                                   // :32 廉洁门槛
+export const PROMOTION_COSTS = [12, 18, 26, 36, 48, 48];      // :28 索引=当前职级,处级封顶走平
+export const MINISTERIAL_COSTS = [12, 18];                    // :36 部级提名保证金(副部/正部)
+export const REVIEW_INTERVAL = 3;                             // :39 每 3 步年度考核
+export const DIFFICULTY_FACTOR = { easy: 0.8, normal: 1.0, hard: 1.2 }; // :49 成本系数(2026-08-22 hard 1.3→1.2,见下)
+const INTEGRITY_GATE = 35;                                    // :52 廉洁门槛
+export const HIGH_RANK_POINT_BONUS = 0.15;                    // :60 副厅级起每级政绩产出 +15%
+export const MINISTERIAL_NOMINATION_CHANCE = { easy: 0.5, normal: 0.45, hard: 0.3 }; // :72 部级提名通过率
 ```
+
+> **E5 部级阶梯**(2026-08-24):组织部阶梯扩至 9 级(顶 = **正部级**),委办/
+> 纪委/发改/政法扩至 8 级(顶 = **副部级**)。厅级以上难度重心从「攒点」转移到
+> 「提名概率」:点数成本曲线在处级封顶走平(48),部级晋升只收小额保证金
+> (副部 12 / 正部 18 基数,提名通过才扣),但须过概率提名关——骰子不中则
+> 点数全保留、来年再试;同一考核里副部通过且点数够时可**连环提名**正部
+> (`tryPromoteChain`)。副厅级起政绩产出每级 +15%(平台越大成绩越显眼)。
+> 200 种子理论推演:`easy+最优` P(副部级)≈50%、组织部 P(正部级)≈28.5%,
+> normal/hard 点数预算(≈127/≈101)到不了正厅级,部级零命中,原均衡不动。
+> 完整推导与 19,500 人实测见 [experiments/exp-ministerial-ranks.md](../experiments/exp-ministerial-ranks.md)。
 
 > **hard 1.3→1.2 的调参依据**(2026-08-22 晋升平衡分析,完整推导见
 > [experiments/exp-promotion-balance.md](../experiments/exp-promotion-balance.md)):
@@ -303,26 +316,29 @@ const INTEGRITY_GATE = 35;                                   // :32 廉洁门槛
 > 累计 97 ≤ 101(勉强可达,险胜感),四星 104 / 三星 110 仍不可达,星级分层恢复。
 > easy/normal 与 `ending.ts` 的落马难度系数(独立常量,仍 1.3)均不受影响。
 
-**挣点**(`gainPromotionPoints`,`:35-50`):基础分 `max(0, min(5, 2 + net/8))`(net=四维净和,−20..+25 映射到 0..5);廉洁行为 +1;机遇类事件 +1;难度乘系数(easy ×1.2 / hard ×0.8);四舍五入到 0.5。**清廉能吏的单步典型值约 3.5-7 分(基础封顶 5,廉洁与机遇加成、easy 乘数可再抬高),和稀泥的 D 槽选项净和低且无廉洁加分,典型约 0-2.5 分。**
+**挣点**(`gainPromotionPoints`,`:94-112`):基础分 `max(0, min(5, 2 + net/8))`(net=四维净和,−20..+25 映射到 0..5);廉洁行为 +1;机遇类事件 +1;难度乘系数(easy ×1.2 / hard ×0.8);**副厅级起乘高层加成**(每级 ×(1+0.15),`highRankIncomeFactor`);四舍五入到 0.5。**清廉能吏的单步典型值约 3.5-7 分(基础封顶 5,廉洁与机遇加成、easy 乘数与高层加成可再抬高),和稀泥的 D 槽选项净和低且无廉洁加分,典型约 0-2.5 分。**
 
-**成本**(`promotionCost`,`:53-61`):
+**成本**(`promotionCost`,`:122-132`):
 
 ```ts
-const base = PROMOTION_COSTS[Math.min(state.rank, PROMOTION_COSTS.length - 1)];
+const target = state.dept.ranks[state.rank + 1];
+const mIdx = ministerialIndex(target);          // 副部级=0,正部级=1,其余 -1
+const base = mIdx >= 0 ? MINISTERIAL_COSTS[mIdx] : PROMOTION_COSTS[Math.min(state.rank, PROMOTION_COSTS.length - 1)];
 const diff = DIFFICULTY_FACTOR[state.difficulty];
 // 部门晋升星级:5星便宜 12%,2星贵 6%。
 const deptFactor = 1 - (state.dept.ratings.promotion - 3) * 0.06;
 return Math.max(6, Math.round(base * diff * deptFactor));
 ```
-(`src/engine/promotion.ts:56-60`)
 
 部门星级真实生效:委办/组织部(晋升 5 星)升一级便宜 12%,政协/人大(2 星)贵 6%。已到阶梯顶端返回 `Infinity`。
 
 **触发节奏**(编排在 `gameEngine.applyChoice` 里,见第 3 节流程图):
 
-- 每次选择先挣点;`effect.promotion > 0` 的「突出表现」选项**立即**触发考核(`gameEngine.ts:259`);
-- 否则每逢 `step % 3 === 0` 的年度考核步触发(`isReviewStep`,`:71-73`;考核步为第 3/6/…/24 步);
-- `tryPromote`(`:79-102`)依次检查:未到顶、点数够、**廉洁度 ≥ 35**——廉洁不足时**暂缓提拔且点数保留**(`:88`),等廉洁回血后下一次考核照常晋升。审计曾逐例验证坏玩家的晋升在廉洁跌破 35 后「戛然而止」。
+- 每次选择先挣点;`effect.promotion > 0` 的「突出表现」选项**立即**触发考核(`gameEngine.ts:262`);
+- 否则每逢 `step % 3 === 0` 的年度考核步触发(`isReviewStep`;考核步为第 3/6/…/24 步);
+- `tryPromote`(`:159-188`)依次检查:未到顶、点数够、**廉洁度 ≥ 35**——廉洁不足时**暂缓提拔且点数保留**,等廉洁回血后下一次考核照常晋升。审计曾逐例验证坏玩家的晋升在廉洁跌破 35 后「戛然而止」;
+- 目标是部级时加一道**概率提名**(`MINISTERIAL_NOMINATION_CHANCE`,easy 0.5 / normal 0.45 / hard 0.3):骰子不中 → `deferred: 'nomination'`,点数保留来年再试(UI 提示「部级提名未通过 · 点数保留,来年再试」);
+- 考核晋升由 `tryPromoteChain`(`:196-215`)驱动:通过部级提名后,若新位置的下一级仍是部级且点数够,当场连试——「届末集中调整、破格提拔」,组织部 easy 可一气呵成 副部→正部。非部级晋升不掷骰,随机流零消耗(v4 局随机序列不变)。
 
 实测节奏(19,500 玩家,每格 1,625 人):
 

@@ -25,6 +25,8 @@ export interface Feedback {
   effects: ApplyResult['effects'];
   pointsGained: number;
   promoted: boolean;
+  /** 部级提名落空(点数保留,来年再试)。 */
+  nominationFailed: boolean;
 }
 
 export interface UseGame {
@@ -145,13 +147,14 @@ export function useGame(): UseGame {
       if (!state || !state.currentEvent) return;
       if (answeredEventRef.current === state.currentEvent.id) return;
       answeredEventRef.current = state.currentEvent.id;
-      const result = applyChoice(state, idx);
+      const result = applyChoice(state, idx, rngRef.current);
       setState(result.state);
       setLastApply(result);
       setFeedback({
         effects: result.effects,
         pointsGained: result.pointsGained,
         promoted: result.promoted,
+        nominationFailed: result.nominationFailed,
       });
 
       const tl = result.state.timeline[result.state.timeline.length - 1];

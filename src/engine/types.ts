@@ -186,6 +186,8 @@ export interface ApplyResult {
   attrsAfter: Attrs;
   promoted: boolean;
   promotion: PromotionRecord | null;
+  /** 部级提名落空(点数保留,来年再试)——供 UI 提示。 */
+  nominationFailed: boolean;
   /** 晋升进度 0-1(当前点数 / 下一级所需)。 */
   promotionProgress: number;
   pointsGained: number;
