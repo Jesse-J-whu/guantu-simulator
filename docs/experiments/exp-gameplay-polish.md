@@ -297,7 +297,7 @@ five=[r for r in rows if r['promoStar']==5 and r['difficulty']=='normal']
 print('五星 normal good 均值:', round(sum(r['good_mean'] for r in five)/len(five),3))  # ≈5.000
 EOF
 
-# 真 GLM 改后扫描(6 局 × 24 步,约 25 分钟;输出 data/scan/continuity-scan-v6.json)
+# 真 GLM 改后扫描(6 局 × 24 步,约 25 分钟;输出 data/scan/,入库副本 data/continuity-scan-v6.json)
 set -a; source .env; set +a
 SCAN_TAG=v6 GAMES=6 CONCURRENCY=3 npx tsx scripts/continuity-scan.mts
 

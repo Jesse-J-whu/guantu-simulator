@@ -95,7 +95,7 @@ NODE_OPTIONS=--experimental-sqlite npx tsx scripts/promotion-ceiling.mts 200 | t
 # 改后真 GLM 扫描 + 六项指标复算(约 25 分钟)
 set -a; source .env; set +a
 SCAN_TAG=v6 GAMES=6 CONCURRENCY=3 npx tsx scripts/continuity-scan.mts
-python3 scripts/scan-analyze.py data/scan/continuity-scan-v6.json
+python3 scripts/scan-analyze.py data/continuity-scan-v6.json   # 入库副本(data/scan/ 不入库)
 
 # 19,500 人 v6 独立复核 + v5/v6 通道对照
 NODE_OPTIONS=--experimental-sqlite npx tsx scripts/rollout-recheck.mts
