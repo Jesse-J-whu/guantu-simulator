@@ -1,10 +1,10 @@
 # 开发史(Development History)
 
-> 官途模拟器 2026-08-21 至 08-24 的四阶段演进:从 v1 单文件原型到 19,500 玩家验证的生产系统。
+> 官途模拟器 2026-08-21 至 08-24 的五阶段演进:从 v1 单文件原型到 19,500 玩家验证的生产系统。
 > 基线 `2596870`(v1 时代最后的 commit)→ Phase 1 合入 `f0d9847` → Phase 2 合入 `e4fa8f5`
-> → Phase 3 合入 `c6e6ddf` → Phase 4 合入 `5171a15`(当前 main)。
+> → Phase 3 合入 `c6e6ddf` → Phase 4 合入 `5171a15` → Phase 5 合入 `cc4cb48`(当前 main)。
 
-## 四阶段导读
+## 五阶段导读
 
 **[Phase 1 — 算法/工程大修](phase-1.md)**(分支 `dev/v2-overhaul`,01:32–09:02,20 commits)
 围绕用户六大诉求(故事衔接/文案不重复/属性生效/职级正确/晋升体验/结局评级)重写引擎、前后端与服务端,建立 vitest 91→127、Playwright E2E、autocannon 压测三层质量地基;随后接真实 GLM(glm-4-flash)走生产路径做**三轮 29 局全流程扫描**,把"一局内重复文案"从 37 次标题重复 + 14 次套话收敛到**标题/选项重复 0**,期间 reviewer 五轮对抗审核全部 PoC 化修复。详见 [phase-1.md](phase-1.md) 与 [docs/diversity-report.md](../diversity-report.md)。
@@ -17,6 +17,9 @@
 
 **[Phase 4 — E5 部级阶梯扩展](phase-4.md)**(分支 `feat/ministerial-ranks`,08-24)
 用户要求「上限拉到正部级、最优解约五成可达、高官晋升有概率性」:机制从纯攒点改为**处级封顶 + 部级提名制**(副部/正部收小额保证金 + 过 0.5 提名骰子,落空点数保留来年再试;同考核连环提名正部;副厅起挣点 +15%/级),组织部 L9 顶=正部级、委办/纪委/发改/政法 L8 顶=副部级。200 种子推演 P(部级)=0.500 正中目标;**19,500 人 v5 全量重跑**实测 0.448~0.536,bad/random 及 normal/hard 恒 0;v4 整目录备份比对证明 146 组晋升均值逐比特零漂移(RNG 纪律:部级骰子只在可达时消耗)。vitest 143→156。详见 [phase-4.md](phase-4.md) 与 [docs/experiments/exp-ministerial-ranks.md](../experiments/exp-ministerial-ranks.md)。
+
+**[Phase 5 — E6 玩法体验修复](phase-5.md)**(分支 `feat/e6-gameplay-polish`,08-24)
+用户试玩六项反馈逐条「先取证再修」:①顶栏对齐;②加载屏三件套(上一选项变化/当前属性/19 条为官格言);③**展示位确定性轮换**(`shuffle.ts`,FNV-1a(sessionId:step),零引擎 RNG)——19,500 人 468,000 次选择四策略四槽全 ~25%(v5:good 69.9% 集中 B);④提示词规则 7 原型互异(请示族 16.3%→8.5%);⑤mock **角色制重写**(均衡唯一最优/专精×2/风险廉洁≤−5,净收益全正,数值 0 或 |v|≥3 不触发 amplify);⑥**幕结构** ARC_PLAN 每幕 1-3 步+线索 TTL=3+换幕三路断供(同案连续 4~11 年→≤3 年)。插曲:GLM 风控「丢标题」定点差分诊断 → 解析器兜底+书名引号补全。v6 19,500 人重跑:合规全 0、recheck drift=0、good 晋升均值与 v5 逐格持平、bad 1.00/1.00/0.23 与 ceiling-v6 预测三位小数一致。vitest 156→175。详见 [phase-5.md](phase-5.md) 与 [docs/experiments/exp-gameplay-polish.md](../experiments/exp-gameplay-polish.md)。
 
 ## commit 索引
 
@@ -88,20 +91,35 @@
 | 7d2570f | E5 实验报告 + v5 重跑/审计 + 全套活文档与图同步(m1-m4 新图,Demo 重生成) | 验证闭环 |
 | **5171a15** | **Merge feat/ministerial-ranks 合入 main**(64 文件 +4,596/−216) | — |
 
+### Phase 5(feat/e6-gameplay-polish,时间序)
+
+| Hash | 主题 | 驱动方 |
+|---|---|---|
+| 7ffc5a5 | E6 part1:顶栏对齐/加载屏三件套/展示位确定性轮换/幕结构+线索TTL(时间序首位) | 用户反馈 |
+| 5ccad54 | E6 part2:mock 角色制重写(均衡/专精/风险)+提示词去位置偏置+ceiling-v6 | 用户反馈 |
+| f3f9b37 | E6 part3:解析器缺标题兜底(GLM 风控放行输出 4 连缺实测) | 改后扫描 |
+| 6599614 | 标题兜底补全书名/引号(26 字内闭合,补不全退回括号前) | 真实样本反哺 |
+| 56c93bf | E6 验证闭环:19,500 人 v6 重跑+改后扫描全达标;全套文档/图同步 | 验证闭环 |
+| 421cc93 | 验证命令指向入库扫描副本(data/scan 不入 git) | 可复现性 |
+| cd6ab98 | 修正 mockLLM 注释:库内不做角色轮换(位置随机化单一来源=引擎 shuffle) | reviewer |
+| 186fa69 | reviewer P3/P4 四项修正(属性顶格同口径/0.483 实测口径/计数 175/ceiling 差距说明) | reviewer |
+| **cc4cb48** | **Merge feat/e6-gameplay-polish 合入 main**(37 文件 +14,116/−425) | — |
+
 ## 如何用 git 验证
 
 ```bash
 git log --oneline --reverse 2596870..f0d9847    # Phase 1 全部 commit
 git log --oneline --reverse f0d9847..e4fa8f5    # Phase 2 全部 commit
 git log --oneline --reverse e4fa8f5..c6e6ddf    # Phase 3 全部 commit
-git log --oneline --reverse c6e6ddf..main       # Phase 4 全部 commit
+git log --oneline --reverse f5a491b..cc4cb48     # Phase 5 全部 commit(f5a491b=main 合并前 tip)
 git show <hash>                                  # 任意 commit 的动机(message)与 diff
 git show <hash> --stat                           # 只看改动文件清单
 git diff 2596870 f0d9847 --shortstat             # Phase 1 总差异:81 文件
 git diff f0d9847 e4fa8f5 --shortstat             # Phase 2 总差异:99 文件
 git diff e4fa8f5 c6e6ddf --shortstat             # Phase 3 总差异:133 文件
-git diff c6e6ddf main --shortstat                # Phase 4 总差异
-git log --graph --oneline 2596870..main          # 四阶段分支拓扑
+git diff c6e6ddf 5171a15 --shortstat             # Phase 4 总差异
+git diff f5a491b cc4cb48 --shortstat             # Phase 5 总差异:37 文件(5171a15 后 main 另有 f5a491b 文档补记)
+git log --graph --oneline 2596870..main          # 五阶段分支拓扑
 ```
 
 每章末尾另附该阶段的专属验证命令(查 `data/rollout.db`、重跑扫描/复核/压测/上界分析等)。所有文档结论均可用上述命令与仓库内 `data/` 原始数据复验;两轮审计驱动的返工与已知产品级观察均在报告中如实记录,未作修饰。
