@@ -107,6 +107,8 @@ interface StepRecord {
   threads: string[];
   chosenIdx: number;
   latencyMs: number;
+  /** 引擎修复审计(rank-fix/dedup-retry/effect-rebalance/parse-fallback)。 */
+  repairs: string[];
 }
 
 interface GameRecord {
@@ -158,6 +160,7 @@ async function runGame(gameId: number): Promise<GameRecord> {
         threads: threadsBefore,
         chosenIdx: -1,
         latencyMs: Date.now() - t0,
+        repairs: event.repairs.map((r) => r.kind),
       };
       // good 策略:净收益(含廉洁×1.5)最高
       let best = 0, bestScore = -Infinity;
@@ -207,11 +210,11 @@ await new Promise<void>((done) => {
 });
 
 serverProc.kill('SIGKILL');
-mkdirSync(resolve(ROOT, 'test-results'), { recursive: true });
-writeFileSync(
-  resolve(ROOT, 'test-results', 'continuity-scan.json'),
-  JSON.stringify({ generatedAt: new Date().toISOString(), games: records }, null, 2),
-);
+// 输出目录可用 SCAN_OUT 覆盖;默认 data/scan/(test-results/ 会被 Playwright 清空)。
+const outDir = resolve(ROOT, process.env.SCAN_OUT_DIR || 'data', process.env.SCAN_OUT_DIR ? '' : 'scan');
+mkdirSync(outDir, { recursive: true });
+const outPath = resolve(outDir, `continuity-scan${process.env.SCAN_TAG ? '-' + process.env.SCAN_TAG : ''}.json`);
+writeFileSync(outPath, JSON.stringify({ generatedAt: new Date().toISOString(), games: records }, null, 2));
 console.log(`\n[scan] 完成:${records.length}/${GAMES} 局,用时 ${((Date.now() - t0) / 60000).toFixed(1)} 分钟`);
-console.log('[scan] 输出:test-results/continuity-scan.json');
+console.log(`[scan] 输出:${outPath}`);
 process.exit(0);

@@ -146,8 +146,23 @@ describe('事件解析', () => {
     expect(() => parseEvent('抱歉，我无法生成这个内容。', 0)).toThrow(/内容开头/);
   });
 
-  it('缺少【事件标题】→ 抛错', () => {
-    expect(() => parseEvent(buildContent({ title: '' }), 0)).toThrow(/事件标题/);
+  it('缺少【事件标题】但描述可摘短句 → 合成标题并记 parse-fallback(E6:GLM 风控放行输出实测)', () => {
+    const ev = parseEvent(buildContent({ title: '' }), 0);
+    expect(ev.title.length).toBeGreaterThanOrEqual(6);
+    // 描述首句「施工方塞来一个厚信封。」→ 摘出「施工方塞来一个厚信封」
+    expect(ev.title).toBe('施工方塞来一个厚信封');
+    expect(ev.repairs).toHaveLength(1);
+    expect(ev.repairs[0].kind).toBe('parse-fallback');
+  });
+
+  it('缺少【事件标题】且描述缺失/无可摘短句 → 仍抛错', () => {
+    const noDesc = buildContent({ title: '' }).replace('【事件描述】施工方塞来一个厚信封。', '');
+    expect(() => parseEvent(noDesc, 0)).toThrow(/事件标题/);
+    const fragmentDesc = buildContent({ title: '' }).replace(
+      '【事件描述】施工方塞来一个厚信封。',
+      '【事件描述】短。碎。片。',
+    );
+    expect(() => parseEvent(fragmentDesc, 0)).toThrow(/事件标题/);
   });
 });
 
