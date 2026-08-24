@@ -23,7 +23,12 @@ export default function App() {
       ) : null}
 
       {game.screen === 'loading' ? (
-        <LoadingScreen text={game.loadingText} subtext={game.loadingSubtext} />
+        <LoadingScreen
+          text={game.loadingText}
+          subtext={game.loadingSubtext}
+          lastApply={game.lastApply}
+          attrs={game.state ? game.state.attrs : null}
+        />
       ) : null}
 
       {game.screen === 'background' && game.state ? (

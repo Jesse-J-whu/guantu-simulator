@@ -1,6 +1,6 @@
 # 服务端详解(latest)
 
-> 活文档:代码变更时必须同步更新本文,维护规则见 [docs/README.md](../README.md)。基线:main@e4fa8f5(2026-08-21)
+> 活文档:代码变更时必须同步更新本文,维护规则见 [docs/README.md](../README.md)。基线:main@e4fa8f5(2026-08-21)→ E6 玩法体验修复(2026-08-24,mock 角色制重写)
 
 本文描述 `server/` 目录下的 Node.js 服务端:cluster 进程模型、HTTP API、SQLite 数据留存、LLM 代理、/admin 看板、安全与性能档案。所有断言以 `server/*.js` 当前代码为准。
 
@@ -206,15 +206,15 @@ async generate(prompt, params) {
 
 `LLM_MODE=mock` 时 `generate()` 直接调 `mockGenerate(prompt)` 纯同步返回,不取并发闸、不耗上游配额,供压测/E2E/大规模 rollout 使用(`server/mockLLM.js`,与前端单测用的 `src/engine/llm.ts` MockLLMClient 是两套独立实现)。
 
-设计背景:早期版本标题池/正文池独立轮换,一局内正文只有 6 种、逐字重复 4-13 次,且衔接语捏造从未登场的人名,被 19,500 玩家 rollout 轨迹审计判为真实违例,遂重写为**场景单元**:
+设计背景:早期版本标题池/正文池独立轮换,一局内正文只有 6 种、逐字重复 4-13 次,且衔接语捏造从未登场的人名,被 19,500 玩家 rollout 轨迹审计判为真实违例,遂重写为**场景单元**;E6(2026-08-24)再次全量重写为**角色制场景单元**——选项文案/提示/效果逐场景绑定,四槽位按「均衡/专精×2/风险」角色设计,把玩家反馈的玩法结构(最优解=均衡增长,其余=专精+代价,每个选项都合理)固化进 mock(契约测试 `tests/unit/mockBank.test.ts`,完整设计见 [experiments/exp-gameplay-polish.md](../experiments/exp-gameplay-polish.md)):
 
-- **SCENE_BANK:30 个完整场景**(tag/tagLabel/title/desc/hint/npc/effects 一体供给)。一局 24 步按 `SCENE_BANK[(step-1) % 30]` 取景 → 局内 24 个场景互不相同、题文一致。刻意不用 prompt 哈希做偏移:哈希随历史每步变化,24 次取 30 必然撞车,唯一性保证就没了(`server/mockLLM.js:239-252`)。
-- **CHOICE_BANK:4 槽 × 24 条**选项文案按步轮换(`ci = (step-1+24) % 24`),步步不重复——否则第 7 步起文案重复会被引擎去重管线过滤,E2E 期待的 4 个选项卡就缺了(`server/mockLLM.js:199-235`)。
-- **效果数值绑定场景槽位语义**(A 稳妥正面 / B 程序保守 / C 关系运作 / D 消极风险),杜绝"婉拒报备却扣廉洁"的语义倒挂(每场景 `effects[4]`,与 CHOICE_BANK 槽位一一对应)。
-- **衔接语只引用真实标题**:`prompt.match(/标题[:：](.+)/)` 从提示词里取出真实存在的上一步事件标题回引("承接「…」的余波"),不再捏造人物;无上一步时输出"这是你入职后的第一件事"(`server/mockLLM.js:253-259`)。
-- 开局背景走独立分支:`prompt.includes('官途开局背景')` 返回固定五段式文本(`server/mockLLM.js:240-248`)。
+- **SCENE_BANK:30 个完整场景**(tag/tagLabel/title/desc/npc/motto/choices 一体供给,`choices` = 4 × `{text, hint, effect}`,120 条文案互不相同)。一局 24 步按 `SCENE_BANK[(step-1) % 30]` 取景 → 局内 24 个场景互不相同、题文一致。刻意不用 prompt 哈希做偏移:哈希随历史每步变化,24 次取 30 必然撞车,唯一性保证就没了。
+- **四槽位角色契约**:槽 0 均衡(唯一净收益最优,领先 ≥3,四维皆正);槽 1/2 专精(各有一维 ≥7 显著高于均衡、一维 ≤0 代价,净收益为正);槽 3 风险(唯一腐败最优,廉洁 ≤−5)。角色绑定**供给槽位**,玩家看到的 A/B/C/D 位置由引擎逐年轮换(`src/engine/shuffle.ts`),角色与位置解耦。
+- **数值确定性**:效果全取 0 或 |v|≥3,不触发引擎 `amplify` 随机放大——同种子 rollout 完全可复现,通道增益逐场景校准到 v5 政策口径 ±6%(晋升锚点不动)。
+- **衔接语只引用真实标题**:`prompt.match(/标题[:：](.+)/)` 从提示词里取出真实存在的上一步事件标题回引("承接「…」的余波"),不再捏造人物;无上一步时输出"这是你入职后的第一件事"。
+- 开局背景走独立分支:`prompt.includes('官途开局背景')` 返回固定五段式文本。
 
-事件输出严格沿用前端解析器的【】标记契约(`server/mockLLM.js:254-275`),这也是 mock 能作为"产品契约替身"跑通全流程的原因:
+事件输出严格沿用前端解析器的【】标记契约,这也是 mock 能作为"产品契约替身"跑通全流程的原因:
 
 ```js
 const lines = [
@@ -224,13 +224,13 @@ const lines = [
   `【剧情衔接】${lastTitle ? `承接「${lastTitle.trim()}」的余波…` : '这是你入职后的第一件事。'}`,
   `【事件描述】${scene.desc}`,
   `【出场人物】${scene.npc};办公室同事小刘(科员)`,
-  `【官场格言】${scene.hint}`,
+  `【官场格言】${scene.motto}`,
 ];
-// 选项 A-D:文案取 CHOICE_BANK[槽位][ci],效果取 scene.effects[i]:
+// 选项 A-D:文案/提示取 scene.choices[i].text/.hint,效果取 scene.choices[i].effect:
 // 【选项A】… 【选项A提示】… 【选项A效果】政治嗅觉:x 执行力:x 人脉资源:x 廉洁度:x 晋升:0
 ```
 
-跨玩家场景序列相同属 mock 罐装预期;真实多样性由真实 GLM 扫描验证(`docs/diversity-report.md`,13 局 312 事件标题重复 0)。
+跨玩家场景序列相同属 mock 罐装预期;真实多样性由真实 GLM 扫描验证(`docs/diversity-report.md`,13 局 312 事件标题重复 0;E6 改后 6 局扫描见 `data/continuity-scan-v6.json`)。
 
 ## 7. /admin 数据看板
 

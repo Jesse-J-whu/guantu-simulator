@@ -1,6 +1,6 @@
 # 官途模拟器 · 游戏引擎与算法详解
 
-> 活文档:代码变更时必须同步更新本文,维护规则见 [docs/README.md](../README.md)。基线:main@c6e6ddf(2026-08-23)→ E5 部级阶梯(2026-08-24)
+> 活文档:代码变更时必须同步更新本文,维护规则见 [docs/README.md](../README.md)。基线:main@c6e6ddf(2026-08-23)→ E5 部级阶梯(2026-08-24)→ E6 玩法体验修复(2026-08-24,见 [experiments/exp-gameplay-polish.md](../experiments/exp-gameplay-polish.md))
 
 **读者画像:要修改算法的人。** 本文按「数据模型 → 一轮完整流程 → 各子系统算法」组织,所有代码块均为仓库真实代码(标注 `文件:行号`,基于基线 c6e6ddf + E5),所有机制均可在对应文件中逐行核对。
 
@@ -145,6 +145,7 @@ nextEvent(state, llm, rag, rng)             gameEngine.ts:130
   │    ├─ checkEventFreshness(查重) → dedup 重试(temp 0.95),末次仍撞
   │    │    → enforceFreshness 硬改写       :187-204
   │    └─ rebalanceEffects(效果再平衡)      :207-209
+  ├─ shuffleChoicesForDisplay(展示顺序轮换)  :214  见第 5.5 节(E6)
   └─ usedTitles/usedChoiceTexts 入池 + mergeNPCs + repairs  :218-229
 ```
 
@@ -196,7 +197,8 @@ for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
 
 1. **职级事实修正**(`:180-184`):`fixRankFacts` 对 desc 做规则替换,见第 8.2 节;
 2. **去重检查**(`:187-204`):不新鲜则带 `avoidNote` 重试;末次重试的 `avoidNote` 会**点名列出撞车的选项文案**(glm-4-flash 对程序性套话有强先验,不点名会原样重发);重试用尽仍撞车时调 `enforceFreshness` 硬改写,绝不放行;
-3. **效果再平衡**(`:207-209`):见第 4 节。
+3. **效果再平衡**(`:207-209`):见第 4 节;
+4. **缺标题兜底**(`parser.ts`,E6):真实上游偶发整段缺失【事件标题】但其余字段齐全(GLM 风控放行后的输出,E6 扫描实测 4 连缺耗尽重试致整局报废)——解析层从描述首句合成标题并记 `parse-fallback` 修复,查重/套话治理照常走下游管线;描述亦缺失或无可摘短句(≥6 字句子)仍抛错。
 
 通过后更新记忆池。跨事件选项池有一步关键扩容:
 
@@ -256,7 +258,7 @@ function amplify(effect: ChoiceEffect, rng: RNG): boolean {
 
 ![生效效果值分布](../assets/global/g05-effects-hist.png)
 
-四个子图中 **±1、±2 区间完全没有柱子**(0 值不计入该分布图,绘图脚本显式排除);柱子集中在 ±3~±6,正是 `amplify` 的注入区间;对数纵轴下可以看到负值侧远少于正值侧——那是 mock 场景库槽位语义(第 5 节)与再平衡「至少 2 个净正选项」共同作用的结果。
+四个子图中 **±1、±2 区间完全没有柱子**(0 值不计入该分布图,绘图脚本显式排除);柱子集中在 ±3~±8——v6 角色制 mock 供给只含 0 与 |v|≥3(第 5 节),±1/±2 在源头就不存在,`amplify` 在 mock 管线**零触发**(也不消耗随机数,E6 随机流纪律);真实 GLM 生成 |v|<3 时 amplify 照常放大到 3~6,符号语义严格保留。对数纵轴下负值侧远少于正值侧——角色制只有专精的代价维与风险槽廉洁为负,再平衡还保证「至少 2 个净正选项」。
 
 ### 4.2 再平衡的四条保底(`rebalanceEffects`,`src/engine/effects.ts:86`)
 
@@ -269,20 +271,36 @@ function amplify(effect: ChoiceEffect, rng: RNG): boolean {
 
 这四条对应大规模测试的硬指标:「全零属性选项卡 = 0 / 187.2 万张选项卡」(rollout 报告)。
 
-## 5. 选项槽位语义与 mock 场景库
+## 5. 选项角色制与 mock 场景库(E6 重写)
 
-LLM 真实生成时四个选项没有固定语义(由提示词要求覆盖「稳妥/程序/关系/代价」不同取向);但 **mock 模式**(`LLM_MODE=mock`,大规模测试用)把槽位语义固化下来,`server/mockLLM.js`:
+LLM 真实生成时四个选项的优劣由提示词约束(第 3.3 节规则 4/6/7:均衡最优/专精代价/位置随机/原型互异);**mock 模式**(`LLM_MODE=mock`,大规模测试用)把同一结构固化成**角色制**(`server/mockLLM.js`,E6 全量重写):
 
-- **`SCENE_BANK`(`:16`)**:30 个完整场景单元,每个含 `{tag, tagLabel, title, desc, hint, npc, effects}`,其中 `effects` 是 **4 槽位 × 四维数值**的矩阵。生成时按 `(step - 1) % 30` 轮换取场景(`:252`)——一局 24 步取到 30 个场景中互不相同的 24 个,标题/正文天然不重复;
-- **`CHOICE_BANK`(`:203`)**:4 个槽位各 24 条选项文案,按 `(step - 1 + 24) % 24` 轮换,同一局内每槽 24 步也步步不同。
+- **`SCENE_BANK`**:30 个完整场景单元,每个含 `{tag, tagLabel, title, desc, npc, motto, choices}`——`choices` 是 4 个 `{text, hint, effect}`(文案/提示/四维数值**逐场景绑定**,120 条文案互不相同,不再跨场景复用)。生成时按 `(step - 1) % 30` 轮换取场景,一局 24 步取到互不相同的 24 个,标题/正文/选项天然不重复;
 
-四个槽位带固定提示语(`server/mockLLM.js:270`):**A「稳妥但费工」/ B「程序优先」/ C「经营关系」/ D「省事但有代价」**。效果数值绑定场景与槽位语义供给,因此槽位符号模式可以全库扫描:
+四个**生成槽位**带固定角色(注意:角色绑定的是供给槽位,与玩家看到的 A/B/C/D 位置无关——展示顺序每步轮换,见第 5.5 节):
 
-![mock场景库槽位符号地图](../assets/global/g06-slot-signmap.png)
+| 槽位 | 角色 | 设计契约(`tests/unit/mockBank.test.ts` 钉死) |
+|---|---|---|
+| 0 | **均衡** | 唯一净收益(廉洁 ×1.5)最优,领先第二名 ≥3;四维皆有正增长 |
+| 1/2 | **专精 ×2** | 各有一维 ≥7(显著高于均衡同维)、一维 ≤0(代价),净收益为正 |
+| 3 | **风险** | 唯一腐败最优(`p+e+n−廉洁×1.5` 口径,腐败玩法通道),廉洁 ≤−5,净收益仍 >0 |
 
-右面板(廉洁维度)是重点:**A 槽全正、D 槽全 ≤0**。这不是初始就对的——commit `27e8c08` 之前,场景 1/3 的 D 槽(「省事但有代价」,如「睁一只眼闭一只眼」)廉洁原始值是 **+1**,语义倒挂;更糟的是它会被 `amplify()` 放大成 **+3~+6**——「和稀泥反而奖励廉洁」。rollout 第二轮审计中两个 subagent 独立发现,修正为 −2 并对全部 30 场景做槽位符号扫描(0 倒挂)后第三次全量重跑,上图右面板即修复验证:**省事的选项在廉洁维度上绝不能是正收益**。
+总契约:四个选项净收益**全正**(每个选项都是情境中的合理做法);数值全取 **0 或 |v|≥3**(不触发 `amplify` 随机放大,确定性供给,随机流仅由种子决定)。这套契约把「最优解=均衡增长、其余=专精+代价、每个选项都合理」的玩法结构(E6 玩家反馈 #3/#4/#5)固化到 mock;通道增益逐场景校准到 v5 政策口径 ±6% 内(晋升锚点不动),校准表见 [exp-gameplay-polish.md §4](../experiments/exp-gameplay-polish.md)。
 
-mock 的衔接语也只回引 prompt 中真实存在的上一步标题(`server/mockLLM.js:259`):`承接「上一步标题」的余波,事情还没完。`——不捏造人名(第一轮审计曾抓到 v1 mock 凭空捏造人名)。
+![mock场景库角色符号地图](../assets/global/g06-slot-signmap.png)
+
+右面板(廉洁维度):**均衡槽全正、风险槽全 ≤−5**——「省事」的选项在廉洁维度绝不能是正收益,这条从 v2 审计(`27e8c08`,D 槽廉洁 +1 语义倒挂)一脉相承的红线在角色制下由契约测试直接断言。mock 的衔接语只回引 prompt 中真实存在的上一步标题,不捏造人名(第一轮审计曾抓到 v1 mock 凭空捏造人名)。
+
+### 5.5 展示顺序确定性轮换(`src/engine/shuffle.ts`,E6)
+
+真实 GLM 实测净收益最优选项 **82.6% 落在 A 位**(glm-4-flash 的位置先验);mock 旧槽位制更是 29/30 场景最优在首槽。修复:`nextEvent` 在效果再平衡之后调用
+
+```ts
+candidate.choices = shuffleChoicesForDisplay(candidate.choices, next.sessionId, next.step + 1);
+```
+(`src/engine/gameEngine.ts:214`;`shuffleChoicesForDisplay` = `fnv1a(sessionId + ":" + step)` → `mulberry32` → Fisher-Yates,`src/engine/shuffle.ts:57`)
+
+三条纪律:**不消耗引擎 RNG**(种子取自 `sessionId`,晋升骰子/再平衡的随机流零位移——E5 RNG 纪律保持);**同局同年确定性**(回放一致,跨局不同,玩家无法背板);**策略与位置解耦**(argmax 类策略对顺序不敏感)。`tests/unit/shuffle.test.ts` 钉住:效果绑定不散、同种子确定、24 步 ≥12 种排列、200 局 × 24 步 argmax 四槽各 ∈[15%, 35%]。
 
 ## 6. 晋升算法(`src/engine/promotion.ts`)
 
@@ -308,7 +326,10 @@ export const MINISTERIAL_NOMINATION_CHANCE = { easy: 0.5, normal: 0.45, hard: 0.
 > normal/hard 点数预算(≈127/≈101)到不了正厅级,部级零命中,原均衡不动。
 > 19,500 人 v5 实测:五部门 easy+good P(部级)=0.448~0.536(组织部含正部
 > 0.248),bad/random 及 normal/hard 恒 0;normal/hard 与未扩部门晋升均值
-> 与 v4 逐比特相等(部级骰子只在其可达时消耗随机数)。
+> 与 v4 逐比特相等(部级骰子只在其可达时消耗随机数)。E6 角色制 v6 复测:
+> 同口径 P(部级)=0.440~0.528(五部门合计 0.498,组织部含正部 0.232),
+> bad/random 恒 0——均衡护栏在 mock 重写后原样保持(见
+> [exp-gameplay-polish.md §4](../experiments/exp-gameplay-polish.md#4-数值校准与均衡护栏ceiling-v6))。
 > 完整推导与 19,500 人实测见 [experiments/exp-ministerial-ranks.md](../experiments/exp-ministerial-ranks.md)。
 
 > **hard 1.3→1.2 的调参依据**(2026-08-22 晋升平衡分析,完整推导见
@@ -347,7 +368,7 @@ return Math.max(6, Math.round(base * diff * deptFactor));
 
 ![人均晋升次数](../assets/global/g04-promotions.png)
 
-同策略 easy > normal > hard、同难度 good > mixed > random > bad,两个效应都单调——难度系数(成本 ×0.8/×1.0/×1.2 与挣点 ×1.2/×1.0/×0.8)和策略(净效果与廉洁加分)各自真实生效。难度 × 策略均值(good/mixed/random/bad,v5 实测):easy 4.59/4.09/3.72/2.06(v4 为 4.08/3.98/3.72/2.06,good/mixed 抬升全部来自五扩展部门的部级通道,未扩部门与 random/bad 逐组零变化);normal 3.85/3.57/3.10/1.14、hard 3.16/2.90/2.38/1.00(与 v4 逐比特相等,E4 hard 1.2 均衡原样保持,见 [experiments/exp-promotion-balance.md](../experiments/exp-promotion-balance.md#7-全量重跑验证19500-人) 与 [exp-ministerial-ranks.md §8](../experiments/exp-ministerial-ranks.md#8-均衡护栏normalhard-零漂移))。
+同策略 easy > normal > hard、同难度 good > mixed > random > bad,两个效应都单调——难度系数(成本 ×0.8/×1.0/×1.2 与挣点 ×1.2/×1.0/×0.8)和策略(净效果与廉洁加分)各自真实生效。难度 × 策略均值(good/mixed/random/bad,v6 实测):easy 4.59/4.26/3.97/1.00、normal 3.85/3.62/3.49/1.00、hard 3.15/2.94/2.90/0.23——good 三档与 v5(4.59/3.85/3.16)逐格持平:E6 mock 角色制按 v5 政策通道 ±6% 逐场景校准,E4/E5 均衡原样保持;mixed/random 抬升 0.05~0.51(每个选项净收益全正后,非最优玩法也有正产出);bad 降至 1.00/1.00/0.23(风险槽廉洁确定性大损,跌破 35 门槛后晋升暂缓来得更早——腐败更不划算,方向正确)。位移机制推导与 v5 对照见 [exp-gameplay-polish.md §4](../experiments/exp-gameplay-polish.md#4-数值校准与均衡护栏ceiling-v6)。
 
 ## 7. 结局算法(`src/engine/ending.ts`)
 
@@ -379,10 +400,10 @@ const adjustedRisk = (100 - attrs.integrity) * diffFactor;
 
 两个端点可以用阈值机制**逐项验算**:
 
-- **堕落玩家 100% 落马(4,875/4,875)**:bad 策略每步最大化 `politics+execute+network−integrity×1.5`,持续选压廉洁的选项(D 槽)使廉洁在 24 步内归零。此时 `adjustedRisk = (100−0)×diffFactor`,easy ×0.8 = **80 ≥ 75**,normal = **100**,hard = **130**——三档难度全部过线,落马率必然 100%。这不是巧合而是不等式:`(100−0)×0.8 = 80 > 75`,只要廉洁接近归零,最便宜的 easy 也救不回来。
-- **随机玩家落马 easy 0 → normal 11 → hard 66(各 500 人)**:落马等价于 `integrity ≤ 100 − 75/diffFactor`,即 easy 需 **廉洁 ≤ 6**(近乎归零)、normal 需 **≤ 25**、hard 需 **≤ 42**。mock 场景库里 A/B 槽廉洁全正(各 30/30)、C 槽全负(30/30)、D 槽 ≤0(28 负 2 零),随机四选一的廉洁漂移只是温和下行:easy 下没人跌到 ≤6(0 人);normal 下 11 人跌破 25;hard 下门槛抬到 42,足够多的随机局已过线,66 人落马。**难度系数不是玄学调参,而是直接平移落马的廉洁分界线。**
+- **堕落玩家 100% 落马(4,875/4,875)**:bad 策略每步最大化 `politics+execute+network−integrity×1.5`,持续选压廉洁的选项(v6 风险槽,廉洁恒 −6~−7)使廉洁在 24 步内归零。此时 `adjustedRisk = (100−0)×diffFactor`,easy ×0.8 = **80 ≥ 75**,normal = **100**,hard = **130**——三档难度全部过线,落马率必然 100%。这不是巧合而是不等式:`(100−0)×0.8 = 80 > 75`,只要廉洁接近归零,最便宜的 easy 也救不回来。
+- **随机玩家落马 easy 1 → normal 5 → hard 29(各 1,625 人)**:落马等价于 `integrity ≤ 100 − 75/diffFactor`,即 easy 需 **廉洁 ≤ 6**(近乎归零)、normal 需 **≤ 25**、hard 需 **≤ 42**。v6 角色库里三槽廉洁非负(均衡 +3~+6、专精 0~+4),唯一的负通道是风险槽(25% 选中率、单次 −6~−7)——随机四选一的单步廉洁期望 **+0.51**,只有连续押中风险槽的倒霉蛋才会沉下去:easy 1 人跌到 ≤6,normal 5 人跌破 25,hard 门槛 42 下 29 人过线(v5 旧库有两个失廉洁槽,供给更密,三档为 0/11/66)。**难度系数不是玄学调参,而是直接平移落马的廉洁分界线。**
 
-GREAT 的三重门槛(清廉 + 全能 + 至少升 2 级)让「光有能力不行,光有清廉也不行」;好好玩家 4,875/4,875 全 GREAT,mixed 玩家 99.98% GREAT/GOOD(仅 1 人 MID),与阈值结构一致。
+GREAT 的三重门槛(清廉 + 全能 + 至少升 2 级)让「光有能力不行,光有清廉也不行」;好好玩家 4,875/4,875 全 GREAT,mixed 玩家 99.94% GREAT/GOOD(仅 3 人 MID),与阈值结构一致。
 
 ## 8. 文案治理三件套:dedup / rankRules / storyMemory
 
@@ -450,12 +471,13 @@ export function isGenericTitle(title: string): boolean {
 
 ### 8.3 剧情连续性(`src/engine/storyMemory.ts`)
 
-四个机制,全部零额外 LLM 调用:
+五个机制,全部零额外 LLM 调用:
 
-1. **NPC 名册**(`NPC_CAPACITY=12`、`NPC_PROMPT_LIMIT=6`,`:14-17`):`parseNPCField` 解析「王建国(县政府办公室主任)」格式,`guessRelation` 从职务推断关系(书记/常委→核心领导,副职→上级,科员/秘书→同事/下属);`mergeNPCs`(`:44`)按姓名合并、`appearances++`,超容量按 `lastStep` 淘汰最久未出场者;
+1. **NPC 名册**(`NPC_CAPACITY=12`、`NPC_PROMPT_LIMIT=6`,`:14-17`):`parseNPCField` 解析「王建国(县政府办公室主任)」格式,`guessRelation` 从职务推断关系(书记/常委→核心领导,副职→上级,科员/秘书→同事/下属);`mergeNPCs`(`:44`)按姓名合并、`appearances++`,超容量按 `lastStep` 淘汰最久未出场者;**E6 起:换幕后名册只注入当前幕人物**(过滤 `lastStep >= arcStartStep − 1`;注意 `lastStep` 是事件步 −1,`mergeNPCs` 先于 `step+1` 执行的口径差,单测钉住)——防止「阳光村」式人物陪跑整个生涯;
 2. **运行摘要**(`buildSummary`,`:73`):早期经历压成一行「此前你经历了 N 次考验,从「X」一路走到现在」,最近 5 步逐条保留,廉洁受损(<−3)与获得晋升打上标注;
-3. **未决线索**(`addThread`,`:90`):诱惑/站队/危机事件中做出压廉洁的选择时登记「「X」中你…,留下隐患」,最多 4 条挤掉最旧的——伏笔不丢也不无限堆积;
-4. **连续性上下文**(`buildContinuityContext`,`:96`):注入下一提示词四个段落——`## 剧情摘要(必须保持一致的事实基线)`、`## 已出场人物名册(优先复用这些人物…)`(最近出场 6 人,附出场次数)、`## 上一事件全文(本事件必须自然承接它)`(标题+desc+玩家所选项)、`## 未决剧情线索(应择机呼应或收束)`。
+3. **未决线索**(`addThread`,`:90`):诱惑/站队/危机事件中做出压廉洁的选择时登记「「X」中你…,留下隐患」,最多 4 条挤掉最旧的;**E6 起:线索携带出生步(`ThreadInfo{text, bornStep}`),`THREAD_TTL_STEPS=3` 步未收束即不再注入**,注入时标注「还剩 N 步应收束」——伏笔有保质期,不再无限堆积;
+4. **幕结构**(`ARC_PLAN=[2,3,1,2,3,2,2,3,1,2,3]`,`:28`;`arcInfoAt(step)` 纯函数,`:42`):**1-3 步一幕、和恰 24、超 24 循环**。这是 E6 对「同一案件陪伴 20 余年」(真 GLM 实测锚点案连续 4~11 年、NPC 跨度 24 年)的机制性回应——**任何案件/地名/人物的连续叙事上限 = 3 年 = 幕长上限**。换幕步(幕内第 1 年且非首事件)提示词注入「上一幕已收束,仅作履历背景,本幕**严禁延续**其中案件、地名或人物」,且**不注入上一事件全文与未决线索**,名册只给当前幕人物(三路供给同时掐断);幕内步注入上一事件全文 + `本幕第 X/Y 年`,幕末年强制「阶段性了结,不得悬而不决」;幕内连续性诉求(Phase 1 核心成果)不受损;
+5. **连续性上下文**(`buildContinuityContext`,`:136`):按幕结构注入提示词段落——`## 剧情摘要(必须保持一致的事实基线)`、`## 已出场人物名册(当前幕优先)`、`## 上一事件全文(幕内才注入,附幕内进度)`、`## 未决剧情线索(TTL 内才注入)`。
 
 同时提示词强制 LLM 输出 `【剧情衔接】` 字段(parser 解析进 `GameEvent.continuity`),衔接语缺失是硬伤——rollout 全量 468,000 步衔接缺失 0,衔接引用与真实上一步标题 11,500/11,500 精确一致(审计抽样核验)。
 
@@ -475,7 +497,7 @@ next.attrs.integrity = clamp(next.attrs.integrity + effect.integrity);
 
 ## 10. 引擎测试即规格
 
-`tests/unit/gameEngine.test.ts`(412 行)与 `tests/unit/storyMemory.test.ts` 用注入的 mock LLM + 种子 RNG 把引擎行为钉死——改算法前先读测试,它们就是行为规格(`npm test` 运行,rollout 报告记录 127 个用例全绿):
+`tests/unit/gameEngine.test.ts`(412 行)与 `tests/unit/storyMemory.test.ts` 用注入的 mock LLM + 种子 RNG 把引擎行为钉死——改算法前先读测试,它们就是行为规格(`npm test` 运行,当前全量 **175** 个用例,Phase 4 收官时 156):
 
 | 测试(`gameEngine.test.ts`) | 钉死的行为 |
 |---|---|
@@ -492,15 +514,15 @@ next.attrs.integrity = clamp(next.attrs.integrity + effect.integrity);
 | `格式违规连续三次 → 仍向上层抛出解析错误`(`:368`) | 不静默兜底劣质输出 |
 | `顽固泛化标题 LLM(永远输出「暗流涌动」)→ 引擎兜底改写`(`:374`) | enforceFreshness 之后全局标题仍唯一,套话绝不放行 |
 
-`storyMemory.test.ts` 钉住:名册超 12 人淘汰最久未出场、摘要只保留最近 5 步且早期被压缩、`(廉洁受损)/(获得晋升)` 标注、线索最多 4 条、连续性上下文四段落齐全。
+`storyMemory.test.ts`(17 例)钉住:名册超 12 人淘汰最久未出场、摘要只保留最近 5 步且早期被压缩、`(廉洁受损)/(获得晋升)` 标注、线索最多 4 条且携带出生步、连续性上下文段落齐全;**E6 幕结构 7 例**:ARC_PLAN 每幕 1-3 步且覆盖 24 步、`arcInfoAt` 幕边界/循环延展、换幕步不注入上一事件全文与未决线索、幕内步注入 `本幕第 X/Y 年`、幕末年了结要求、线索 TTL 过期不注入。另有 `shuffle.test.ts`(4 例,展示位轮换)与 `mockBank.test.ts`(5 例,角色制契约);E6 解析器兜底:缺【事件标题】时从描述首句合成并记 `parse-fallback` 修复(缺描述或首句过碎仍抛错;截断落在未闭合书名/引号内时 26 字内补全闭合、补不全退回括号前,不留半截书名,全量 175 例。)
 
 ## 11. 已知边界与产品注记
 
 以下是大规模测试后**确认过、暂不修**的边界(详见 `docs/rollout-report.md` 审计员遗留观察与 `data/rollout-audit/*.md`),改算法前应知道:
 
 1. **hard 难度 MID2 数学不可达**:MID2 要求廉洁 <35 且未落马;但 hard 下廉洁 <35 ⇒ `adjustedRisk ≥ (100−35)×1.3 = 84.6 ≥ 75` 必落马。要可达需把落马阈值提到 >84.6,代价是 easy 几乎无法落马——当前取舍保住「hard 必须严酷」。
-2. **easy 难度属性顶格**:good/mixed 玩家中盘起四维常全满 100(fuban-easy 组合 500 人中 219 人:good 125 + mixed 88 + random 6),clamp 边界大量出现(第 9 节);mock 效果多为正和是放大因素,真实 GLM 分布更分散。
-3. **mock 提示语每步重复**:四槽位 hint(「稳妥但费工」等)固定,不在去重口径内;跨玩家叙事流逐字节相同(mock 确定性取景,口径内豁免)。
+2. **easy 难度属性顶格**:good/mixed 玩家中盘起四维常全满 100,且角色制使其**更普遍**——同口径下(第 12-24 步曾全满)fuban-easy 500 人 v5 219 人 → v6 248 人,终局仍全满 142 人 → 186 人(good 125 + mixed 57 + random 4);「净收益全正」的供给把更多玩家推到 clamp 边界(第 9 节),真实 GLM 分布更分散。
+3. **mock 跨玩家叙事流相同**:同一部门同一难度的前 24 步场景按 `(step−1)%30` 轮转,跨玩家取景逐字节相同(mock 确定性取景,口径内豁免);E6 起选项文案/提示逐场景绑定(120 条互异),「提示语每步重复」的旧观察已随角色制重写消除,但场景本身仍不按玩家差异化。
 4. **政协 3 级阶梯**晋升无区分度;`ending.ts` ≥4 晋升一律「平步青云」使 MID/GOOD 结局语调偶有矛盾。接真实 GLM 后应重点回归以上各项。
 
 ## 12. 数据来源与复现
@@ -514,7 +536,9 @@ grep -n "amplify\|rebalanceEffects" src/engine/effects.ts              # amplify
 grep -n "TITLE_DUP_THRESHOLD\|CHOICE_DUP_THRESHOLD" src/engine/dedup.ts
 grep -n "PROMOTION_COSTS\|REVIEW_INTERVAL\|INTEGRITY_GATE" src/engine/promotion.ts
 grep -n "adjustedRisk >= 75\|integrity >= 70\|integrity >= 50\|integrity >= 35" src/engine/ending.ts
-grep -n "SCENE_BANK\|CHOICE_BANK\|mockGenerate" server/mockLLM.js
+grep -n "SCENE_BANK\|mockGenerate" server/mockLLM.js
+grep -n "ARC_PLAN\|THREAD_TTL_STEPS\|arcInfoAt" src/engine/storyMemory.ts   # E6 幕结构
+grep -n "shuffleChoicesForDisplay\|detShuffle" src/engine/shuffle.ts        # E6 展示位轮换
 npm test                                       # vitest(rollout 报告记录 127/127 全绿)
 python3 scripts/docs-gen/gen_global_charts.py  # 重绘本文四张图(数据源见下)
 ```

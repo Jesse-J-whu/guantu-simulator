@@ -154,6 +154,43 @@ export function checkEventFreshness(
  * (全部撞车)时引擎合成一对互异选项顶上。step 用于极端同质化时的
  * 幕数去重——保证标题全字符串唯一;语义级差异仍依赖生成端供给。
  */
+/**
+ * 从事件描述摘一个标题短句:首句(≥6 字)前 18 字窗口,截断优先落在标点/
+ * 连接词边界(含半角标点——mock 与真实输出的逗号全半角混用)。取窗口内
+ * 最后一个边界做前缀(≥6 字才够标题);所有边界都太靠前时宁可取短前缀
+ * 也不腰斩,避免「…把一个厚信」式截断;截完剥掉尾部悬挂标点。
+ * 无可摘短句(描述空/全是短碎片)返回 ''。enforceFreshness 的标题改写
+ * 与 parser 的缺标题兜底共用此口径。
+ */
+export function headlineFromDesc(desc: string): string {
+  const firstSentence = desc
+    .split(/[。！？!?\n]/)
+    .map((s) => s.trim())
+    .find((s) => s.length >= 6);
+  if (!firstSentence) return '';
+  const window = firstSentence.slice(0, 18);
+  const boundaries = [...window.matchAll(/[，、：,;:]/g)].map((m) => m.index ?? 0);
+  const cut = boundaries.filter((i) => i >= 6).pop() ?? -1;
+  let headline = cut >= 0 ? window.slice(0, cut) : window;
+  // 截断落在未闭合的书名/引号内时:26 字内补全闭合括号(《…》完整更好读),
+  // 补不全则退回括号前(只要前缀 ≥6 字)——避免「…改造项」式半截书名上卡。
+  const pairs: Record<string, string> = { '《': '》', '「': '」', '『': '』', '“': '”', '（': '）', '(': ')' };
+  let completed = false;
+  for (let i = headline.length - 1; i >= 0; i--) {
+    const closer = pairs[headline[i]];
+    if (!closer || headline.includes(closer, i + 1)) continue;
+    const closeAt = firstSentence.indexOf(closer, i + 1);
+    if (closeAt !== -1 && closeAt + 1 <= 26) {
+      headline = firstSentence.slice(0, closeAt + 1);
+      completed = true; // 补全的闭合括号是标题的一部分,不再当尾缀剥掉
+    } else if (i >= 6) headline = headline.slice(0, i);
+    break;
+  }
+  return completed
+    ? headline.replace(/[，、：,;:。！？\s]+$/, '')
+    : headline.replace(/[，、：,;:。！？“”「」（）()\s]+$/, '');
+}
+
 export function enforceFreshness(
   event: Pick<GameEvent, 'title' | 'desc' | 'tagLabel' | 'choices'>,
   usedTitles: readonly string[],
@@ -166,22 +203,7 @@ export function enforceFreshness(
     // 描述缺失占位符(parser 的兜底值)不是可摘的标题素材,否则占位符
     // 会原样成为玩家可见标题。
     const desc = event.desc === '（事件描述缺失）' ? '' : event.desc;
-    const firstSentence = desc
-      .split(/[。！？!?\n]/)
-      .map((s) => s.trim())
-      .find((s) => s.length >= 6);
-    // 截断优先落在标点/连接词边界(含半角标点——mock 与真实输出的逗号
-    // 全半角混用)。取窗口内最后一个边界做前缀(≥6 字才够标题);所有
-    // 边界都太靠前时宁可取短前缀也不腰斩,避免「…把一个厚信」式截断;
-    // 截完剥掉尾部悬挂标点。
-    let headline = '';
-    if (firstSentence) {
-      const window = firstSentence.slice(0, 18);
-      const boundaries = [...window.matchAll(/[，、：,;:]/g)].map((m) => m.index ?? 0);
-      const cut = boundaries.filter((i) => i >= 6).pop() ?? -1;
-      headline = (cut >= 0 ? window.slice(0, cut) : window)
-        .replace(/[，、：,;:。！？“”「」（）()\s]+$/, '');
-    }
+    const headline = headlineFromDesc(desc);
     // 候选阶梯逐级验证:每个候选都要(a)非空非套话,(b)与全部历史标题
     // bigram 相似度 < 阈值。此前直接叠加后缀不回头验证,「·标签(第N幕)」
     // 拼完仍可能 ≥0.55,把自己定义的"必须为0"打穿;描述无可摘短句时还会

@@ -37,9 +37,11 @@ data/*.db-wal
 data/rollout-traj/
 # E5 改前 v4 终态整目录备份(~566MB,零漂移比对基准,留盘不入库)
 data/rollout-v4/
+data/rollout-v5/
 
 # Test artifacts
 coverage/
 playwright-report/
 test-results/
 __pycache__/
+data/scan/

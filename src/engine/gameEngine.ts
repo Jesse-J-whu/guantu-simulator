@@ -32,6 +32,7 @@ import {
   NARRATIVE_DIRECTIVES,
 } from './promptBuilder.ts';
 import { computeEnding } from './ending.ts';
+import { shuffleChoicesForDisplay } from './shuffle.ts';
 import type { RagRetriever } from './rag.ts';
 
 /** 一局固定步数:足够体验完整晋升曲线(用户反馈旧版十几次选择反馈太弱)。 */
@@ -207,6 +208,10 @@ export async function nextEvent(
     const { choices, notes } = rebalanceEffects(candidate.choices, rng);
     candidate.choices = choices;
     for (const n of notes) candidate.repairs.push({ kind: 'effect-rebalance', detail: n });
+
+    // 3.5) 展示顺序轮换:消除「最优解固定在 A 位」的位置记忆。
+    //     不消耗 rng 流,策略口径(argmax)与顺序无关。
+    candidate.choices = shuffleChoicesForDisplay(candidate.choices, next.sessionId, next.step + 1);
 
     event = candidate;
     break;

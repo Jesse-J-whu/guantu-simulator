@@ -6,6 +6,7 @@
  */
 
 import type { Choice, ChoiceEffect, EventTag, GameEvent } from './types.ts';
+import { headlineFromDesc } from './dedup.ts';
 
 /** 按【】标记切分字段。键名去除内部空白(容忍"选项 A"/"选项A"等变体)。 */
 export function parseMarkerFields(content: string): Record<string, string> {
@@ -115,15 +116,42 @@ export function parseEvent(content: string, step: number): GameEvent {
 
   const rawTag = (fields['事件类型'] || 'daily').toLowerCase().trim();
   const tag = TAG_MAP[rawTag] || 'daily';
+  const desc = fields['事件描述'] || '';
   const title = fields['事件标题'] || '';
-  if (!title) throw new Error(`事件解析失败:缺少【事件标题】 ${excerpt(content)}`);
+  const repairs: GameEvent['repairs'] = [];
+  if (!title) {
+    // 真实上游偶发整段缺失【事件标题】但其余字段齐全(GLM 风控放行后的
+    // 输出尤甚,E6 改后扫描实测 4 连缺、重试耗尽即整局报废)。此时从
+    // 描述首句合成标题并记 parse-fallback;查重/套话治理由下游
+    // checkEventFreshness → enforceFreshness 管线照常兜底。
+    if (!desc) throw new Error(`事件解析失败:缺少【事件标题】与【事件描述】 ${excerpt(content)}`);
+    const headline = headlineFromDesc(desc);
+    if (!headline) throw new Error(`事件解析失败:缺少【事件标题】且描述无可摘短句 ${excerpt(content)}`);
+    repairs.push({ kind: 'parse-fallback', detail: '缺失【事件标题】,已从描述首句合成标题' });
+    return {
+      id: `evt_${step}_${Date.now().toString(36)}`,
+      tag,
+      tagLabel: fields['类型标签'] || TAG_LABELS[tag],
+      title: headline,
+      desc,
+      hint: fields['官场格言'] || '',
+      continuity: fields['剧情衔接'] || '',
+      npcs: (fields['出场人物'] || '')
+        .split(/[;；\n]/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+      choices: choices.slice(0, 4),
+      aiGenerated: true,
+      repairs,
+    };
+  }
 
   return {
     id: `evt_${step}_${Date.now().toString(36)}`,
     tag,
     tagLabel: fields['类型标签'] || TAG_LABELS[tag],
     title,
-    desc: fields['事件描述'] || '（事件描述缺失）',
+    desc: desc || '（事件描述缺失）',
     hint: fields['官场格言'] || '',
     continuity: fields['剧情衔接'] || '',
     npcs: (fields['出场人物'] || '')

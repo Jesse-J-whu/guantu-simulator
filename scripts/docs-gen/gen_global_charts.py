@@ -110,7 +110,7 @@ def g03_ending_dist():
     for gi, diff in enumerate(diffs):
         ax.text(gi * 5.6 + 1.9, 108, DIFF_ZH[diff], ha='center', fontsize=11.5)
     ax.set_ylim(0, 116); ax.set_ylabel('占比 %')
-    ax.set_title('19,500 玩家结局分布(每难度×策略 1,625 人)\n好好玩家全 GREAT;堕落玩家 100% 落马;随机玩家落马 easy 0 → normal 11 → hard 66 人', fontsize=11.5)
+    ax.set_title('19,500 玩家结局分布(每难度×策略 1,625 人)\n好好玩家全 GREAT;堕落玩家 100% 落马;随机玩家落马 easy 1 → normal 5 → hard 29 人(v6 角色制:腐败供给集中风险槽)', fontsize=11.5)
     save(fig, G + 'g03-ending-dist.png')
 
 
@@ -163,43 +163,43 @@ def g05_effects_hist():
         ax.set_xticks(range(-6, 7))
         ax.set_xlabel('生效效果值(已含 amplify 放大与 0/100 夹取)')
     fig.suptitle('选项生效效果值分布(weiban-easy + keji-hard 共 1,000 玩家 × 24 步)\n'
-                 '引擎 amplify():|v|<3 的非零效果放大为同号 3~6 —— 故几乎不存在 ±1/±2,符号语义严格保留', fontsize=11)
+                 'v6 角色制 mock 确定性供给只含 0 与 |v|≥3,amplify 不触发——±1/±2 缺席;真实 GLM 的 |v|<3 仍会被放大到 3~6(符号语义严格保留)', fontsize=11)
     save(fig, G + 'g05-effects-hist.png')
 
 
-# ---------------------------------------------- g06 30场景×4槽位符号地图
+# ---------------------------------------------- g06 30场景×4角色符号地图(E6 角色制)
 def g06_slot_signmap():
     # /tmp 依赖自愈:导出命令与 docs/latest/data-assets.md「命令速查」一致。
     fp = '/tmp/scenebank.json'
     if not os.path.exists(fp):
         subprocess.run(
             ['npx', 'tsx', '-e',
-             "import {SCENE_BANK,CHOICE_BANK} from './server/mockLLM.js';"
+             "import {SCENE_BANK} from './server/mockLLM.js';"
              "import {writeFileSync} from 'node:fs';"
              "writeFileSync('/tmp/scenebank.json',"
-             "JSON.stringify({scenes:SCENE_BANK,choices:CHOICE_BANK}))"],
+             "JSON.stringify({scenes:SCENE_BANK}))"],
             cwd=ROOT, check=True)
     with open(fp, encoding='utf-8') as f:
         bank = json.load(f)['scenes']
     attrs = ['politics', 'execute', 'network', 'integrity']
-    slots = ['A 稳妥但费工', 'B 程序优先', 'C 经营关系', 'D 省事但有代价']
+    slots = ['均衡(综合最优)', '专精甲(一维≥7)', '专精乙(一维≥7)', '风险(廉洁≤-5)']
     fig, axes = plt.subplots(1, 2, figsize=(11.5, 8.2))
-    for ax, attr, title in [(axes[0], 'politics', '政治槽位值(全场景以正为主)'),
-                            (axes[1], 'integrity', '廉洁槽位值(A 槽全正,D 槽全≤0 —— 27e8c08 修复后)')]:
+    for ax, attr, title in [(axes[0], 'politics', '政治角色值(均衡全正,专精有正有负)'),
+                            (axes[1], 'integrity', '廉洁角色值(均衡全正,风险全≤-5 —— 唯一腐败通道)')]:
         ai = attrs.index(attr)
-        mat = [[s['effects'][si][ai] for si in range(4)] for s in bank]
-        im = ax.imshow(mat, cmap='RdBu_r', vmin=-6, vmax=6, aspect='auto')
+        mat = [[s['choices'][si]['effect'][ai] for si in range(4)] for s in bank]
+        im = ax.imshow(mat, cmap='RdBu_r', vmin=-8, vmax=8, aspect='auto')
         ax.set_xticks(range(4)); ax.set_xticklabels(slots, fontsize=9, rotation=18)
         ax.set_yticks(range(len(bank))); ax.set_yticklabels([s['title'][:10] for s in bank], fontsize=7)
         for i in range(len(bank)):
             for j in range(4):
                 v = mat[i][j]
                 ax.text(j, i, f'{v:+d}' if v else '0', ha='center', va='center', fontsize=7.5,
-                        color='white' if abs(v) >= 4 else '#0f172a')
+                        color='white' if abs(v) >= 5 else '#0f172a')
         ax.set_title(title, fontsize=10.5)
         ax.grid(False)
-    fig.colorbar(im, ax=axes, shrink=0.55, label='原始效果值(未含 amplify)')
-    fig.suptitle('mock 场景库 30 场景 × 4 选项槽位:符号语义扫描(修复验证,0 倒挂)', fontsize=12.5)
+    fig.colorbar(im, ax=axes, shrink=0.55, label='原始效果值(角色制确定性供给,不触发 amplify)')
+    fig.suptitle('mock 场景库 30 场景 × 4 角色槽:符号语义扫描(E6 角色制,每选项净收益全正)', fontsize=12.5)
     save(fig, G + 'g06-slot-signmap.png')
 
 
