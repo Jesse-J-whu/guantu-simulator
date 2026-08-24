@@ -497,7 +497,7 @@ next.attrs.integrity = clamp(next.attrs.integrity + effect.integrity);
 
 ## 10. 引擎测试即规格
 
-`tests/unit/gameEngine.test.ts`(412 行)与 `tests/unit/storyMemory.test.ts` 用注入的 mock LLM + 种子 RNG 把引擎行为钉死——改算法前先读测试,它们就是行为规格(`npm test` 运行,rollout 报告记录 127 个用例全绿):
+`tests/unit/gameEngine.test.ts`(412 行)与 `tests/unit/storyMemory.test.ts` 用注入的 mock LLM + 种子 RNG 把引擎行为钉死——改算法前先读测试,它们就是行为规格(`npm test` 运行,当前全量 **175** 个用例,Phase 4 收官时 156):
 
 | 测试(`gameEngine.test.ts`) | 钉死的行为 |
 |---|---|
@@ -521,7 +521,7 @@ next.attrs.integrity = clamp(next.attrs.integrity + effect.integrity);
 以下是大规模测试后**确认过、暂不修**的边界(详见 `docs/rollout-report.md` 审计员遗留观察与 `data/rollout-audit/*.md`),改算法前应知道:
 
 1. **hard 难度 MID2 数学不可达**:MID2 要求廉洁 <35 且未落马;但 hard 下廉洁 <35 ⇒ `adjustedRisk ≥ (100−35)×1.3 = 84.6 ≥ 75` 必落马。要可达需把落马阈值提到 >84.6,代价是 easy 几乎无法落马——当前取舍保住「hard 必须严酷」。
-2. **easy 难度属性顶格**:good/mixed 玩家中盘起四维常全满 100(v6 fuban-easy 组合 500 人中 186 人:good 125 + mixed 57 + random 4;v5 为 219 人),clamp 边界大量出现(第 9 节);角色制 mock 净收益全正是放大因素,真实 GLM 分布更分散。
+2. **easy 难度属性顶格**:good/mixed 玩家中盘起四维常全满 100,且角色制使其**更普遍**——同口径下(第 12-24 步曾全满)fuban-easy 500 人 v5 219 人 → v6 248 人,终局仍全满 142 人 → 186 人(good 125 + mixed 57 + random 4);「净收益全正」的供给把更多玩家推到 clamp 边界(第 9 节),真实 GLM 分布更分散。
 3. **mock 跨玩家叙事流相同**:同一部门同一难度的前 24 步场景按 `(step−1)%30` 轮转,跨玩家取景逐字节相同(mock 确定性取景,口径内豁免);E6 起选项文案/提示逐场景绑定(120 条互异),「提示语每步重复」的旧观察已随角色制重写消除,但场景本身仍不按玩家差异化。
 4. **政协 3 级阶梯**晋升无区分度;`ending.ts` ≥4 晋升一律「平步青云」使 MID/GOOD 结局语调偶有矛盾。接真实 GLM 后应重点回归以上各项。
 
