@@ -5,6 +5,9 @@ import {
   buildSummary,
   addThread,
   buildContinuityContext,
+  arcInfoAt,
+  ARC_PLAN,
+  THREAD_TTL_STEPS,
 } from '../../src/engine/storyMemory.ts';
 import { createGame } from '../../src/engine/gameEngine.ts';
 import { SeededRandom } from '../../src/engine/rng.ts';
@@ -91,12 +94,95 @@ describe('运行摘要与未决线索', () => {
     expect(summary).toContain('获得晋升');
   });
 
-  it('未决线索最多保留 4 条', () => {
+  it('未决线索最多保留 4 条,并携带出生步', () => {
     const s = freshState();
     for (let i = 0; i < 7; i++) addThread(s, `线索${i}`);
     expect(s.threads).toHaveLength(4);
-    expect(s.threads[0]).toBe('线索3');
-    expect(s.threads[3]).toBe('线索6');
+    expect(s.threads[0]).toMatchObject({ text: '线索3' });
+    expect(s.threads[3]).toMatchObject({ text: '线索6' });
+    expect(s.threads.every((t) => typeof t.bornStep === 'number')).toBe(true);
+  });
+});
+
+describe('幕结构(同一事件线最多陪玩家 3 年)', () => {
+  it('ARC_PLAN 每幕 1-3 步且覆盖 24 步', () => {
+    expect(ARC_PLAN.length).toBeGreaterThan(0);
+    for (const len of ARC_PLAN) expect(len).toBeGreaterThanOrEqual(1), expect(len).toBeLessThanOrEqual(3);
+    expect(ARC_PLAN.reduce((a, b) => a + b, 0)).toBe(24);
+  });
+
+  it('arcInfoAt 幕边界与幕内步号正确', () => {
+    // ARC_PLAN = [2,3,1,...]:步 1-2 是第 1 幕,步 3-5 是第 2 幕,步 6 是第 3 幕。
+    expect(arcInfoAt(1)).toMatchObject({ arcIndex: 1, arcStep: 1, arcLen: 2 });
+    expect(arcInfoAt(2)).toMatchObject({ arcIndex: 1, arcStep: 2, arcLen: 2 });
+    expect(arcInfoAt(3)).toMatchObject({ arcIndex: 2, arcStep: 1, arcLen: 3 });
+    expect(arcInfoAt(5)).toMatchObject({ arcIndex: 2, arcStep: 3, arcLen: 3 });
+    expect(arcInfoAt(6)).toMatchObject({ arcIndex: 3, arcStep: 1, arcLen: 1 });
+  });
+
+  it('超过 24 步按计划循环延展', () => {
+    const full = ARC_PLAN.reduce((a, b) => a + b, 0);
+    expect(arcInfoAt(full + 1).arcStep).toBe(1);
+    expect(arcInfoAt(full + 1).arcIndex).toBe(ARC_PLAN.length + 1);
+  });
+
+  it('换幕第一步:不注入上一事件全文,注入收束与新幕要求', () => {
+    const s = freshState();
+    // 构造 state.step 使下一步(step+1)恰为某幕第 1 年且非开局:
+    // ARC_PLAN=[2,...] → 步 3 开第 2 幕,故 state.step=2。
+    s.step = 2;
+    s.summary = '2016年「事件2」中你依法办理';
+    const last = mkEvent([], '阳光村旧案');
+    last.desc = '阳光村拆迁款的旧事。';
+    s.timeline = [{
+      step: 2, year: 2016, title: '阳光村旧案', tagLabel: '日常政务', choice: '依法办理',
+      effects: { politics: 1, execute: 0, network: 0, integrity: 2, promotion: 0 },
+      attrsAfter: { ...s.attrs }, rankAfter: 0, promoted: false,
+    }];
+    const ctx = buildContinuityContext(s, last);
+    expect(ctx).toContain('上一幕已收束');
+    expect(ctx).toContain('严禁延续其中案件、地名或人物');
+    expect(ctx).not.toContain('本事件必须自然承接它');
+    expect(ctx).not.toContain(last.desc);
+  });
+
+  it('幕内第二步:注入上一事件全文并标注幕内进度', () => {
+    const s = freshState();
+    s.step = 1; // 下一步是第 2 步 = 第 1 幘第 2 年
+    const last = mkEvent([], '棚改资金审批');
+    last.desc = '棚改资金审批的详细描述。';
+    s.timeline = [{
+      step: 1, year: 2015, title: '棚改资金审批', tagLabel: '日常政务', choice: '逐项核对',
+      effects: { politics: 1, execute: 0, network: 0, integrity: 2, promotion: 0 },
+      attrsAfter: { ...s.attrs }, rankAfter: 0, promoted: false,
+    }];
+    const ctx = buildContinuityContext(s, last);
+    expect(ctx).toContain('上一事件全文');
+    expect(ctx).toContain('本幕第2/2年');
+    expect(ctx).toContain('阶段性了结');
+    expect(ctx).toContain(last.desc);
+  });
+
+  it('未决线索 TTL:过期不再注入,幕内剩余步数标注', () => {
+    const s = freshState();
+    s.step = 4; // 下一步 5 = 第 2 幕第 3 年(幕内),线索 bornStep=2 → 剩 1 步
+    addThread(s, '「旧案」中收了信封');
+    s.threads[0].bornStep = 2;
+    let ctx = buildContinuityContext(s, null);
+    expect(ctx).toContain('旧案');
+    expect(ctx).toContain(`还剩${THREAD_TTL_STEPS - 2}步应收束`);
+    // 再过两步:线索过期,不再注入。
+    s.step = 7;
+    ctx = buildContinuityContext(s, null);
+    expect(ctx).not.toContain('旧案');
+  });
+
+  it('换幕第一步不注入未决线索(新幕干净开场)', () => {
+    const s = freshState();
+    s.step = 2; // 下一步 3 = 第 2 幕第 1 年
+    addThread(s, '「旧案」中收了信封');
+    const ctx = buildContinuityContext(s, null);
+    expect(ctx).not.toContain('未决剧情线索');
   });
 });
 

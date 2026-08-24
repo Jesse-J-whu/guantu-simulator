@@ -4,7 +4,7 @@
 
 import type { GameState, GameEvent, EventTag } from './types.ts';
 import { RANK_REFERENCE_TEXT } from './rankRules.ts';
-import { buildContinuityContext } from './storyMemory.ts';
+import { buildContinuityContext, arcInfoAt } from './storyMemory.ts';
 
 /** 叙事指令池(与事件类型映射,供 RAG 检索使用)。 */
 export const NARRATIVE_DIRECTIVES: ReadonlyArray<{ text: string; tag: EventTag }> = [
@@ -106,6 +106,14 @@ export function buildEventPrompt(params: EventPromptParams): string {
   // (实测 glm-4-flash 会无限回归「暗流涌动」这类万能套话标题)。
   const titleAngles = ['具体项目或工程名称', '具体文件、材料或文书名称', '具体场合或地点', '具体人物身份或称呼', '具体时间节点、期限或数字'];
   const titleAngle = titleAngles[state.step % titleAngles.length];
+  // 幕结构:同案最多陪玩家 3 年(1-3 步一幕)。换幕强制另起新线,幕内强制承接——
+  // 否则一案会贯穿整个生涯(实测「阳光村」一案陪了玩家 20 余年)。
+  const arc = arcInfoAt(state.step + 1);
+  const continuityRule = !lastEvent
+    ? '这是玩家的第一个事件，侧重入职/到任的初始情景。'
+    : arc.arcStep === 1
+      ? `第${arc.arcIndex}幕开场：必须开启全新的事务线——新的地点、新的当事人、新的事务领域。严禁延续上一幕的案件、地名或人物（上一幕只能作为履历背景一笔带过）。必须在【剧情衔接】字段用一句话说明这是新的一幕。`
+      : `本事件是第${arc.arcIndex}幕第${arc.arcStep}/${arc.arcLen}年，必须自然承接上一事件：引用其中至少一个人物或未决事项，体现玩家选择的后果。${arc.arcStep === arc.arcLen ? '本幕最后一年：必须给出本事件的阶段性了结（问题解决/隐患坐实/关系定调），不得悬而不决。' : ''}必须在【剧情衔接】字段用一句话说明承接关系。`;
 
   return `你是一个精通中国公务员体制的官场模拟器事件生成器。你必须严格遵守中国公务员职级体系，任何职务安排都不能违背现实。
 
@@ -154,7 +162,7 @@ ${usedChoicesBlock}
 ${avoidNote ? `\n⚠ 上一次生成未通过系统校验：${avoidNote}。` : ''}
 
 ## 因果延续硬性要求
-${lastEvent ? '本事件必须自然承接上一事件：引用其中至少一个人物或未决事项，体现玩家选择的后果。必须在【剧情衔接】字段用一句话说明承接关系。' : '这是玩家的第一个事件，侧重入职/到任的初始情景。'}
+${continuityRule}
 
 ${ragSection ? `## 真实官员履历参考（增强事件真实感）\n${ragSection}\n` : ''}
 ## 职务自检清单（生成事件后逐条检查）

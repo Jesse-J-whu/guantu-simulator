@@ -17,6 +17,7 @@ export function HUD({ state }: HUDProps) {
 
   return (
     <div className="game-topbar">
+      <div className="game-topbar-inner">
       <div className="game-info">
         <div className="info-item">
           <span className="info-label">当前职级</span>
@@ -67,6 +68,7 @@ export function HUD({ state }: HUDProps) {
             </span>
           ) : null}
         </div>
+      </div>
       </div>
     </div>
   );

@@ -117,6 +117,13 @@ export interface NPC {
   appearances: number;
 }
 
+/** 未决剧情线索(带出生步,用于 TTL 淘汰)。 */
+export interface ThreadInfo {
+  text: string;
+  /** 登记时的步数(1 起)。 */
+  bornStep: number;
+}
+
 /** 时间线条目(完整轨迹,上报后端留存)。 */
 export interface TimelineEntry {
   step: number;
@@ -161,8 +168,8 @@ export interface GameState {
   npcs: NPC[];
   /** 剧情摘要(引擎自动维护)。 */
   summary: string;
-  /** 未决剧情线索。 */
-  threads: string[];
+  /** 未决剧情线索(带出生步,超过 TTL 步后不再注入提示词)。 */
+  threads: ThreadInfo[];
   /** 已用事件标题(去重池)。 */
   usedTitles: string[];
   /** 已用选项文案(跨事件选项去重池,最近 N 条滚动)。 */
