@@ -164,6 +164,28 @@ describe('事件解析', () => {
     );
     expect(() => parseEvent(fragmentDesc, 0)).toThrow(/事件标题/);
   });
+
+  it('合成标题截断落在未闭合书名/引号内 → 26 字内补全闭合(真实扫描样本)', () => {
+    const withDoc = buildContent({ title: '' }).replace(
+      '【事件描述】施工方塞来一个厚信封。',
+      '【事件描述】科长把一份《城东老工业区棚户区改造项目建议书》放在你桌上，让你核对附件数据。',
+    );
+    expect(parseEvent(withDoc, 0).title).toBe('科长把一份《城东老工业区棚户区改造项目建议书》');
+
+    const withQuote = buildContent({ title: '' }).replace(
+      '【事件描述】施工方塞来一个厚信封。',
+      '【事件描述】周五下午，你被通知参加委办内部“青年干部座谈会”，会议由副主任钱国栋主持。',
+    );
+    expect(parseEvent(withQuote, 0).title).toBe('周五下午，你被通知参加委办内部“青年干部座谈会”');
+  });
+
+  it('闭合超出 26 字 → 退回括号前前缀,不留半截书名(真实扫描样本)', () => {
+    const longDoc = buildContent({ title: '' }).replace(
+      '【事件描述】施工方塞来一个厚信封。',
+      '【事件描述】市委组织部收到一份《关于市住建局副局长拟任人选的考察方案（征求意见稿）》，拟提拔。',
+    );
+    expect(parseEvent(longDoc, 0).title).toBe('市委组织部收到一份');
+  });
 });
 
 describe('开局背景解析', () => {

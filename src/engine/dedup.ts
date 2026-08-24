@@ -171,8 +171,24 @@ export function headlineFromDesc(desc: string): string {
   const window = firstSentence.slice(0, 18);
   const boundaries = [...window.matchAll(/[，、：,;:]/g)].map((m) => m.index ?? 0);
   const cut = boundaries.filter((i) => i >= 6).pop() ?? -1;
-  return (cut >= 0 ? window.slice(0, cut) : window)
-    .replace(/[，、：,;:。！？“”「」（）()\s]+$/, '');
+  let headline = cut >= 0 ? window.slice(0, cut) : window;
+  // 截断落在未闭合的书名/引号内时:26 字内补全闭合括号(《…》完整更好读),
+  // 补不全则退回括号前(只要前缀 ≥6 字)——避免「…改造项」式半截书名上卡。
+  const pairs: Record<string, string> = { '《': '》', '「': '」', '『': '』', '“': '”', '（': '）', '(': ')' };
+  let completed = false;
+  for (let i = headline.length - 1; i >= 0; i--) {
+    const closer = pairs[headline[i]];
+    if (!closer || headline.includes(closer, i + 1)) continue;
+    const closeAt = firstSentence.indexOf(closer, i + 1);
+    if (closeAt !== -1 && closeAt + 1 <= 26) {
+      headline = firstSentence.slice(0, closeAt + 1);
+      completed = true; // 补全的闭合括号是标题的一部分,不再当尾缀剥掉
+    } else if (i >= 6) headline = headline.slice(0, i);
+    break;
+  }
+  return completed
+    ? headline.replace(/[，、：,;:。！？\s]+$/, '')
+    : headline.replace(/[，、：,;:。！？“”「」（）()\s]+$/, '');
 }
 
 export function enforceFreshness(
