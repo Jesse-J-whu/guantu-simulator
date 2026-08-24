@@ -1,7 +1,8 @@
 # 数据资产与后台数据呈现
 
 > 活文档:代码/脚本变更时必须同步更新本文,维护规则见
-> [docs/README.md](../README.md)。基线:main@c6e6ddf(2026-08-23)→ E5 部级阶梯(2026-08-24)。
+> [docs/README.md](../README.md)。基线:main@c6e6ddf(2026-08-23)→ E5 部级阶梯(2026-08-24)
+> → E6 玩法体验修复(2026-08-24,v6 数据)。
 
 ## 目录
 
@@ -21,8 +22,8 @@
 | 层 | 文件 | 规模 | 写入者 | 角色 |
 |---|---|---|---|---|
 | 事实层 | `data/rollout-traj/<部门>-<难度>.jsonl` | 39 文件 × 500 行,共 ~526MB | rollout driver | 每行=一局完整 24 步(标题/正文/选项/效果/属性/职级全文),**不可变的原始事实** |
-| 分析层 | `data/rollout.db` | players 19,500 / steps 468,000 / audits 3(v5 定点) | driver + `rollout-recheck.mts` 重算回写 | 结构化合规指标与聚合,审计与报告的查询层(v5:部级阶梯+提名制) |
-| 生产层 | `data/rollout-server.db` | visits 994,501 / sessions 19,500 / choices 468,000 | 服务端 `/api/track/*` 生产路径 | 与线上 `guantu.db` 同构的留存库,rollout 期间独立建库 |
+| 分析层 | `data/rollout.db` | players 19,500 / steps 468,000(v6 重跑,无 audits 表) | driver + `rollout-recheck.mts` 重算回写 | 结构化合规指标与聚合,审计与报告的查询层(v6:部级阶梯+提名制+角色制选项,改前口径备份在 `data/rollout-v5/`) |
+| 生产层 | `data/rollout-server.db` | visits 994,501 / sessions 19,500 / choices 468,000(v6 实测) | 服务端 `/api/track/*` 生产路径 | 与线上 `guantu.db` 同构的留存库,rollout 期间独立建库 |
 
 设计原则:**recheck 不信任 driver 的运行时计数**,从 JSONL 事实层独立重算后回写
 分析层,两套口径逐玩家一致(drift=0)才算数;重资产(.db/.jsonl)不入 git,
@@ -36,14 +37,23 @@
 
 **E5 部级阶梯数据 `data/ministerial/`**(入库):`ceiling-v5.json`(200 种子 × 39
 组合的 P(副部)/P(正部)/提名落空/有效成本推演,部级常数全记录在 meta),详见
-[experiments/exp-ministerial-ranks.md](../experiments/exp-ministerial-ranks.md)。
+[experiments/exp-ministerial-ranks.md](../experiments/exp-ministerial-ranks.md);
+**`ceiling-v6.json`(E6 后重推,同口径)**:mock 角色制重写后的均衡护栏——E5 锚点
+全保持(五星 normal good 5.000 / hard 五星 103∈[97,104) / 组织部 P(正部) 0.310),
+口径外设计位移(bad ↓、random ↑)见 [experiments/exp-gameplay-polish.md §4](../experiments/exp-gameplay-polish.md)。
 **v4 终态备份 `data/rollout-v4/`**(不入库,~530MB):E4 的 rollout.db/summary/
 rollout-traj 整目录快照,v5 全量重跑前的「改前」轨迹,零漂移比对的基准
 (tongzhan-hard 500 人逐字段比对 0 差异)。
+**v5 终态备份 `data/rollout-v5/`**(不入库,~530MB):E6 重跑前的同类快照——v6 mock
+数值不再触发 amplify、随机流有意重定基线,v5→v6 通道位移按「设计驱动」口径对照。
+**E6 真 GLM 扫描 `data/continuity-scan-v6.json`**(入库):6 局 × 24 步逐事件全记录
+(标题/描述/衔接/四选项效果/NPC/线索/延迟),`scripts/continuity-scan.mts` 产出;
+原始输出在 `data/scan/`(gitignore,Playwright 会清空 test-results/ 故迁出)。
+另有 `data/promo-balance/`(E4 对照)同前。
 
 ## 表结构明细
 
-### rollout.db — players(每行一名玩家,29 字段)
+### rollout.db — players(每行一名玩家,28 字段)
 
 | 字段组 | 字段 | 含义 |
 |---|---|---|
@@ -61,7 +71,7 @@ rollout-traj 整目录快照,v5 全量重跑前的「改前」轨迹,零漂移�
 | `attr_zero_offered` / `attr_not_applied` | 3 属性变化 | 全零效果选项卡 / clamp(前值+效果) ≠ 实际值(0/100 边界已豁免) |
 | `rank_residual` / `illegal_rank_change` | 4 职级事实 | 引擎修正后仍有残留 / 职级非晋升不变、晋升 +1,或部级连环提名 +2(终点须为部级秩,E5 起) |
 
-### rollout.db — steps(468,000 行)与 audits(3 行定点)
+### rollout.db — steps(468,000 行)
 
 `steps`:每步一行的轻量索引(`step/year/title/tag_label/continuity_ok/desc_len/
 choice_count/chosen_idx/attr_nonzero/promoted/rank_after/rank_fixes`),
@@ -69,9 +79,11 @@ choice_count/chosen_idx/attr_nonzero/promoted/rank_after/rank_fixes`),
 `audits`:审计 subagent 结论(`verdict/players_total/players_deep_read/
 violations/violation_detail/summary`),由 `scripts/rollout-audit-collect.mjs`
 汇入(先清空再插,幂等;`AUDIT_DIR`/`OUT` 环境变量可选多套审计)。
-当前表内为 **v5 定点 3 行**(E5,`data/rollout-audit-v5/`:组织部-easy 主通道/
-发改委-easy 侧通道/统战-hard 对照);v4 定点审计归档 `data/rollout-audit-v4/`,
-v3 的 39 组合全量审计归档在 `data/rollout-audit/` 与 `data/rollout-audit-summary.json`。
+该表由 audit-collect 汇入而非 rollout 建库——**v6 库当前无 audits 表**(E6 验证走
+11 项合规计数 + recheck 独立重算 + 真 GLM 扫描,未跑 subagent 审计);v5 定点 3 行
+(组织部-easy 主通道/发改委-easy 侧通道/统战-hard 对照)随 v5 备份在
+`data/rollout-v5/rollout.db`,v4 归档 `data/rollout-audit-v4/`,v3 的 39 组合全量审计
+归档在 `data/rollout-audit/` 与 `data/rollout-audit-summary.json`。
 
 ### rollout-server.db — 生产三表(与线上 guantu.db 同构)
 
@@ -143,8 +155,8 @@ python3 scripts/docs-gen/gen_global_charts.py   # 10 张全局图 → docs/asset
 python3 scripts/docs-gen/gen_dept_demos.py      # 13 部门 Demo 文档+39 张图
 # 前置:部门元数据导出(engine → /tmp/guantu-depts.json)
 npx tsx -e "import {DEPARTMENTS} from './src/engine/departments.ts'; import {writeFileSync} from 'node:fs'; writeFileSync('/tmp/guantu-depts.json', JSON.stringify(DEPARTMENTS.map(d=>({id:d.id,name:d.name,icon:d.icon,desc:d.desc,ratings:d.ratings,ranks:d.ranks,rankPositions:d.rankPositions}))))"
-# mock 场景库导出(槽位符号图用)
-npx tsx -e "import {SCENE_BANK,CHOICE_BANK} from './server/mockLLM.js'; import {writeFileSync} from 'node:fs'; writeFileSync('/tmp/scenebank.json', JSON.stringify({scenes:SCENE_BANK,choices:CHOICE_BANK}))"
+# mock 场景库导出(角色符号图用)
+npx tsx -e "import {SCENE_BANK} from './server/mockLLM.js'; import {writeFileSync} from 'node:fs'; writeFileSync('/tmp/scenebank.json', JSON.stringify({scenes:SCENE_BANK}))"
 ```
 
 > 依赖:python3 + matplotlib(中文字体 Noto Sans CJK);图表中每个数字都来自

@@ -30,7 +30,8 @@
 | 提示词新规 | 优劣排序随机禁固定 A 位(示例最优移 C);四选项思路分属不同原型,严禁「请示/集体研究/搁置」同义堆叠;最优均衡/其余专精代价明文化 | `src/engine/promptBuilder.ts` |
 | 均衡护栏 | 200 种子:五星 normal good 5.000、hard 五星 103∈[97,104)、组织部 P(正部) 0.285→0.310、bad/random 部级恒 0;口径外设计位移 bad ↓(廉洁门槛更早卡住)、random ↑(每选项净正) | `data/ministerial/ceiling-v6.json` |
 | UI | 顶栏 960px 对齐;加载屏三件套(上一选项变化 chips + 当前属性 + 19 条古今中外为官格言 6s 轮换) | `HUD.tsx` `LoadingScreen.tsx` `base.css` |
-<!-- E6-PHASE5-VALIDATION -->
+| 改后扫描(真 GLM 6 局) | argmax 四槽 **27.8/22.9/27.1/22.2%**、请示族 **8.5%**、同案连续 **≤3 年**、6/6 完整;3 例丢标题被解析器兜底救回 | `data/continuity-scan-v6.json` + `scripts/scan-analyze.py` |
+| 19,500 人 v6 重跑 | 19,500/19,500 达标、11 项合规全 0、recheck 违例 0;good 三档晋升均值与 v5 逐格持平(4.59/3.85/3.15),bad 1.00/1.00/0.23 与 200 种子预测小数点后三位一致;五部门 easy good P(部级) 合计 0.498、组织部 P(正部) 0.232,bad/random 恒 0;**468,000 次选择的选中位四槽全 ~25%**(v5:good 69.9% 集中 B、bad 94.5% 集中 C) | `data/rollout.db` + `data/rollout-summary.json` |
 
 <a id="evidence"></a>
 ## 验证优先:反馈逐项取证
@@ -71,7 +72,14 @@
 `enforceFreshness` 共用量词)+ `parse-fallback` 修复记录;全量重跑扫描。完整叙事见
 [experiments/exp-gameplay-polish.md §5.0](../experiments/exp-gameplay-polish.md)。
 
-<!-- E6-PHASE5-SCALE -->
+大规模验证按用户要求「先验证再修」的两段式执行:改前扫描/rollout 取证(见上),
+修复后**全部重跑**。19,500 人 v6 重跑 4,734s(4 玩家/秒,LLM_MODE=mock 生产路径),
+除 11 项合规计数与 recheck 独立重算外,position/difficulty×policy 通道、部级锚点、
+结局分布逐项对照 v5 备份(`data/rollout-v5/`)——good 通道零位移证明 E4/E5 均衡
+在 mock 重写后原样保持;bad/random/mixed 的位移与 200 种子 ceiling-v6 预测逐格吻合,
+按「角色制设计驱动」口径记录(§4)。改后真 GLM 扫描 6 局 20.5 分钟零报废;GLM
+「丢标题」缺陷的 3 次命中全部被解析器兜底接住(修复审计 `parse-fallback` 可查),
+其中书名/引号补全规则在扫描后由真实样本反哺(6599614)。
 
 <a id="verify"></a>
 ## 如何验证本章

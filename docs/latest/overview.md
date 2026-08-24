@@ -1,6 +1,6 @@
 # 官途模拟器 · 最新版总览
 
-> 活文档:代码变更时必须同步更新本文,维护规则见 [docs/README.md](../README.md)。基线:main@c6e6ddf(2026-08-23)→ E5 部级阶梯(2026-08-24)
+> 活文档:代码变更时必须同步更新本文,维护规则见 [docs/README.md](../README.md)。基线:main@c6e6ddf(2026-08-23)→ E5 部级阶梯(2026-08-24)→ E6 玩法体验修复(2026-08-24)
 
 ## 目录
 
@@ -57,7 +57,7 @@
 | 事件生成(LLM) | 每步「天机推演中…」 | `src/engine/gameEngine.ts` `nextEvent()` + `src/engine/promptBuilder.ts` + `src/engine/llm.ts` |
 | 文案防重复 | 引擎自动 | `src/engine/dedup.ts`(标题 bigram≥0.55 / 选项相似度≥0.8 触发重试或改写) |
 | 职级事实校验 | 引擎自动 | `src/engine/rankRules.ts`(如「县住建局办公室主任(正科级)」自动纠正为股级) |
-| 剧情连续性 | 引擎自动 | `src/engine/storyMemory.ts`(NPC 名册 / 运行摘要 / 未决线索注入提示词) |
+| 剧情连续性 | 引擎自动 | `src/engine/storyMemory.ts`(NPC 名册 / 运行摘要 / 未决线索 / 幕结构注入提示词) |
 | 属性效果与再平衡 | 引擎自动 | `src/engine/effects.ts`(amplify 放大、全零补齐、保证有升有降) |
 | 晋升体系 | 每次选择后 | `src/engine/promotion.ts`(绩效点 + 年度考核 + 廉洁门槛 35) |
 | 结局计算 | 第 24 步后 | `src/engine/ending.ts`(五档:GREAT/GOOD/MID/MID2/BAD) |
@@ -66,7 +66,9 @@
 | 全流程状态机 | — | `src/hooks/useGame.ts`(select→loading→background→game→result) |
 | 轨迹留存上报 | 每局自动 | `src/services/tracking.ts` → `server/tracker.js` → `server/db.js`(SQLite) |
 | LLM 代理与故障转移 | `POST /api/llm-proxy` | `server/app.js` + `server/llm.js`(GLM→DeepSeek、熔断、内容过滤重试) |
-| mock LLM(离线自测) | `LLM_MODE=mock` | `server/mockLLM.js`(30 场景 × 4 槽位选项库) |
+| mock LLM(离线自测) | `LLM_MODE=mock` | `server/mockLLM.js`(30 场景 × 4 角色选项库:均衡/专精×2/风险) |
+| 选项展示位轮换 | 引擎自动 | `src/engine/shuffle.ts`(FNV-1a+mulberry32 确定性洗牌,最优解不固定在 A 位,E6) |
+| 过场信息面板 | 每次生成事件时 | `src/components/screens/LoadingScreen.tsx`(上一选项属性变化 + 当前属性 + 为官之道格言轮换,E6) |
 | 管理后台 | `/admin` | `server/adminPage.js` + `server/tracker.js`(stats 带 10s TTL 缓存) |
 
 ## 4. 系统架构
@@ -94,7 +96,7 @@
 
 ![开场背景](../assets/user-journey/e2e-02-background.png)
 
-**③ 第一个事件** —— 事件卡:类型标签、标题、剧情衔接语、描述与四个选项(每个选项带提示语,如「稳妥但费工」「省事但有代价」)。
+**③ 第一个事件** —— 事件卡:类型标签、标题、剧情衔接语、描述与四个选项(每个选项带提示语;A/B/C/D 位置由引擎逐年轮换,位置不暗示优劣)。
 
 ![第一个事件](../assets/user-journey/e2e-03-first-event.png)
 
@@ -160,7 +162,7 @@ guantu-simulator/
 │   │   ├── promotion.ts     绩效点/考核步/晋升成本/廉洁门槛
 │   │   ├── ending.ts        五档结局判定
 │   │   ├── dedup.ts         bigram 相似度去重 + 泛化标题黑名单 + 兜底改写
-│   │   ├── storyMemory.ts   NPC 名册/运行摘要/未决线索
+│   │   ├── storyMemory.ts   NPC 名册/运行摘要/未决线索/幕结构(1-3步一幕,同案≤3年)
 │   │   ├── rankRules.ts     职级事实规则库(校验+自动修正)
 │   │   ├── promptBuilder.ts 15 条叙事指令 + 四幕剧情弧 + 输出格式约束
 │   │   ├── parser.ts        【】标记格式解析(容错)
@@ -168,6 +170,7 @@ guantu-simulator/
 │   │   ├── rag.ts           案例检索(同职级 2 例 + 反面案例 1 例)
 │   │   ├── departments.ts   13 部门定义(阶梯/星级/主题池)
 │   │   ├── rng.ts           随机源抽象(MathRandom / mulberry32 种子)
+│   │   ├── shuffle.ts       选项展示位确定性轮换(E6)
 │   │   └── types.ts         全部共享类型
 │   ├── components/          React 组件(common/game/screens 三层)
 │   ├── hooks/useGame.ts     游戏主状态机(屏幕流转/上报/反馈)
@@ -175,7 +178,7 @@ guantu-simulator/
 │   └── App.tsx              根组件(按 screen 切换五个屏幕)
 ├── server/                 Node 服务端(index=cluster 入口/app=路由/llm=上游代理
 │                           /db=SQLite+批量写/tracker=留存与stats/static=静态/adminPage)
-├── server/mockLLM.js       mock 场景库(30 场景 × 4 槽位,按步轮换)
+├── server/mockLLM.js       mock 场景库(30 场景 × 4 角色,按步轮换)
 ├── server.js               生产入口(npm start 兼容壳,转 require server/index.js)
 ├── api/llm-proxy.js        Vercel Serverless 版 LLM 代理(vercel.json 部署用)
 ├── tests/unit/             vitest 单测(gameEngine/storyMemory 等,以测试为规格)
@@ -204,4 +207,4 @@ guantu-simulator/
 
 ---
 
-*本文基线为 `main@c6e6ddf` + E5 部级阶梯(feat/ministerial-ranks);若发现描述与代码不一致,以代码为准并按 [docs/README.md](../README.md) 的维护规则更新本文。*
+*本文基线为 `main@c6e6ddf` + E5 部级阶梯 + E6 玩法体验修复(feat/e6-gameplay-polish);若发现描述与代码不一致,以代码为准并按 [docs/README.md](../README.md) 的维护规则更新本文。*

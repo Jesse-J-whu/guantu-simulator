@@ -258,7 +258,7 @@ function amplify(effect: ChoiceEffect, rng: RNG): boolean {
 
 ![生效效果值分布](../assets/global/g05-effects-hist.png)
 
-四个子图中 **±1、±2 区间完全没有柱子**(0 值不计入该分布图,绘图脚本显式排除);柱子集中在 ±3~±6,正是 `amplify` 的注入区间;对数纵轴下可以看到负值侧远少于正值侧——那是 mock 场景库槽位语义(第 5 节)与再平衡「至少 2 个净正选项」共同作用的结果。
+四个子图中 **±1、±2 区间完全没有柱子**(0 值不计入该分布图,绘图脚本显式排除);柱子集中在 ±3~±8——v6 角色制 mock 供给只含 0 与 |v|≥3(第 5 节),±1/±2 在源头就不存在,`amplify` 在 mock 管线**零触发**(也不消耗随机数,E6 随机流纪律);真实 GLM 生成 |v|<3 时 amplify 照常放大到 3~6,符号语义严格保留。对数纵轴下负值侧远少于正值侧——角色制只有专精的代价维与风险槽廉洁为负,再平衡还保证「至少 2 个净正选项」。
 
 ### 4.2 再平衡的四条保底(`rebalanceEffects`,`src/engine/effects.ts:86`)
 
@@ -326,7 +326,10 @@ export const MINISTERIAL_NOMINATION_CHANCE = { easy: 0.5, normal: 0.45, hard: 0.
 > normal/hard 点数预算(≈127/≈101)到不了正厅级,部级零命中,原均衡不动。
 > 19,500 人 v5 实测:五部门 easy+good P(部级)=0.448~0.536(组织部含正部
 > 0.248),bad/random 及 normal/hard 恒 0;normal/hard 与未扩部门晋升均值
-> 与 v4 逐比特相等(部级骰子只在其可达时消耗随机数)。
+> 与 v4 逐比特相等(部级骰子只在其可达时消耗随机数)。E6 角色制 v6 复测:
+> 同口径 P(部级)=0.440~0.528(五部门合计 0.498,组织部含正部 0.232),
+> bad/random 恒 0——均衡护栏在 mock 重写后原样保持(见
+> [exp-gameplay-polish.md §4](../experiments/exp-gameplay-polish.md#4-数值校准与均衡护栏ceiling-v6))。
 > 完整推导与 19,500 人实测见 [experiments/exp-ministerial-ranks.md](../experiments/exp-ministerial-ranks.md)。
 
 > **hard 1.3→1.2 的调参依据**(2026-08-22 晋升平衡分析,完整推导见
@@ -365,7 +368,7 @@ return Math.max(6, Math.round(base * diff * deptFactor));
 
 ![人均晋升次数](../assets/global/g04-promotions.png)
 
-同策略 easy > normal > hard、同难度 good > mixed > random > bad,两个效应都单调——难度系数(成本 ×0.8/×1.0/×1.2 与挣点 ×1.2/×1.0/×0.8)和策略(净效果与廉洁加分)各自真实生效。难度 × 策略均值(good/mixed/random/bad,v5 实测):easy 4.59/4.09/3.72/2.06(v4 为 4.08/3.98/3.72/2.06,good/mixed 抬升全部来自五扩展部门的部级通道,未扩部门与 random/bad 逐组零变化);normal 3.85/3.57/3.10/1.14、hard 3.16/2.90/2.38/1.00(与 v4 逐比特相等,E4 hard 1.2 均衡原样保持,见 [experiments/exp-promotion-balance.md](../experiments/exp-promotion-balance.md#7-全量重跑验证19500-人) 与 [exp-ministerial-ranks.md §8](../experiments/exp-ministerial-ranks.md#8-均衡护栏normalhard-零漂移))。
+同策略 easy > normal > hard、同难度 good > mixed > random > bad,两个效应都单调——难度系数(成本 ×0.8/×1.0/×1.2 与挣点 ×1.2/×1.0/×0.8)和策略(净效果与廉洁加分)各自真实生效。难度 × 策略均值(good/mixed/random/bad,v6 实测):easy 4.59/4.26/3.97/1.00、normal 3.85/3.62/3.49/1.00、hard 3.15/2.94/2.90/0.23——good 三档与 v5(4.59/3.85/3.16)逐格持平:E6 mock 角色制按 v5 政策通道 ±6% 逐场景校准,E4/E5 均衡原样保持;mixed/random 抬升 0.05~0.51(每个选项净收益全正后,非最优玩法也有正产出);bad 降至 1.00/1.00/0.23(风险槽廉洁确定性大损,跌破 35 门槛后晋升暂缓来得更早——腐败更不划算,方向正确)。位移机制推导与 v5 对照见 [exp-gameplay-polish.md §4](../experiments/exp-gameplay-polish.md#4-数值校准与均衡护栏ceiling-v6)。
 
 ## 7. 结局算法(`src/engine/ending.ts`)
 
@@ -397,10 +400,10 @@ const adjustedRisk = (100 - attrs.integrity) * diffFactor;
 
 两个端点可以用阈值机制**逐项验算**:
 
-- **堕落玩家 100% 落马(4,875/4,875)**:bad 策略每步最大化 `politics+execute+network−integrity×1.5`,持续选压廉洁的选项(D 槽)使廉洁在 24 步内归零。此时 `adjustedRisk = (100−0)×diffFactor`,easy ×0.8 = **80 ≥ 75**,normal = **100**,hard = **130**——三档难度全部过线,落马率必然 100%。这不是巧合而是不等式:`(100−0)×0.8 = 80 > 75`,只要廉洁接近归零,最便宜的 easy 也救不回来。
-- **随机玩家落马 easy 0 → normal 11 → hard 66(各 500 人)**:落马等价于 `integrity ≤ 100 − 75/diffFactor`,即 easy 需 **廉洁 ≤ 6**(近乎归零)、normal 需 **≤ 25**、hard 需 **≤ 42**。mock 场景库里 A/B 槽廉洁全正(各 30/30)、C 槽全负(30/30)、D 槽 ≤0(28 负 2 零),随机四选一的廉洁漂移只是温和下行:easy 下没人跌到 ≤6(0 人);normal 下 11 人跌破 25;hard 下门槛抬到 42,足够多的随机局已过线,66 人落马。**难度系数不是玄学调参,而是直接平移落马的廉洁分界线。**
+- **堕落玩家 100% 落马(4,875/4,875)**:bad 策略每步最大化 `politics+execute+network−integrity×1.5`,持续选压廉洁的选项(v6 风险槽,廉洁恒 −6~−7)使廉洁在 24 步内归零。此时 `adjustedRisk = (100−0)×diffFactor`,easy ×0.8 = **80 ≥ 75**,normal = **100**,hard = **130**——三档难度全部过线,落马率必然 100%。这不是巧合而是不等式:`(100−0)×0.8 = 80 > 75`,只要廉洁接近归零,最便宜的 easy 也救不回来。
+- **随机玩家落马 easy 1 → normal 5 → hard 29(各 1,625 人)**:落马等价于 `integrity ≤ 100 − 75/diffFactor`,即 easy 需 **廉洁 ≤ 6**(近乎归零)、normal 需 **≤ 25**、hard 需 **≤ 42**。v6 角色库里三槽廉洁非负(均衡 +3~+6、专精 0~+4),唯一的负通道是风险槽(25% 选中率、单次 −6~−7)——随机四选一的单步廉洁期望 **+0.51**,只有连续押中风险槽的倒霉蛋才会沉下去:easy 1 人跌到 ≤6,normal 5 人跌破 25,hard 门槛 42 下 29 人过线(v5 旧库有两个失廉洁槽,供给更密,三档为 0/11/66)。**难度系数不是玄学调参,而是直接平移落马的廉洁分界线。**
 
-GREAT 的三重门槛(清廉 + 全能 + 至少升 2 级)让「光有能力不行,光有清廉也不行」;好好玩家 4,875/4,875 全 GREAT,mixed 玩家 99.98% GREAT/GOOD(仅 1 人 MID),与阈值结构一致。
+GREAT 的三重门槛(清廉 + 全能 + 至少升 2 级)让「光有能力不行,光有清廉也不行」;好好玩家 4,875/4,875 全 GREAT,mixed 玩家 99.94% GREAT/GOOD(仅 3 人 MID),与阈值结构一致。
 
 ## 8. 文案治理三件套:dedup / rankRules / storyMemory
 
@@ -518,7 +521,7 @@ next.attrs.integrity = clamp(next.attrs.integrity + effect.integrity);
 以下是大规模测试后**确认过、暂不修**的边界(详见 `docs/rollout-report.md` 审计员遗留观察与 `data/rollout-audit/*.md`),改算法前应知道:
 
 1. **hard 难度 MID2 数学不可达**:MID2 要求廉洁 <35 且未落马;但 hard 下廉洁 <35 ⇒ `adjustedRisk ≥ (100−35)×1.3 = 84.6 ≥ 75` 必落马。要可达需把落马阈值提到 >84.6,代价是 easy 几乎无法落马——当前取舍保住「hard 必须严酷」。
-2. **easy 难度属性顶格**:good/mixed 玩家中盘起四维常全满 100(fuban-easy 组合 500 人中 219 人:good 125 + mixed 88 + random 6),clamp 边界大量出现(第 9 节);mock 效果多为正和是放大因素,真实 GLM 分布更分散。
+2. **easy 难度属性顶格**:good/mixed 玩家中盘起四维常全满 100(v6 fuban-easy 组合 500 人中 186 人:good 125 + mixed 57 + random 4;v5 为 219 人),clamp 边界大量出现(第 9 节);角色制 mock 净收益全正是放大因素,真实 GLM 分布更分散。
 3. **mock 跨玩家叙事流相同**:同一部门同一难度的前 24 步场景按 `(step−1)%30` 轮转,跨玩家取景逐字节相同(mock 确定性取景,口径内豁免);E6 起选项文案/提示逐场景绑定(120 条互异),「提示语每步重复」的旧观察已随角色制重写消除,但场景本身仍不按玩家差异化。
 4. **政协 3 级阶梯**晋升无区分度;`ending.ts` ≥4 晋升一律「平步青云」使 MID/GOOD 结局语调偶有矛盾。接真实 GLM 后应重点回归以上各项。
 
