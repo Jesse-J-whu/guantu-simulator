@@ -39,6 +39,11 @@ describe('叙事人称校验(E7:主角必须以「你」出现在叙述里)', ()
     expect(ok.ok).toBe(true);
   });
 
+  it('机构性「我院/我所/我队/我司」不算主角自述(reviewer P4)', () => {
+    const ok = checkNarrativePerson('判决书要求我院限期整改。你把任务拆成三块,分头去催。');
+    expect(ok.ok).toBe(true);
+  });
+
   it('「您」也算第二人称', () => {
     const ok = checkNarrativePerson('您面前的这份材料,明天就要报到省里。');
     expect(ok.ok).toBe(true);

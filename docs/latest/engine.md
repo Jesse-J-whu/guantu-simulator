@@ -489,7 +489,7 @@ export function isGenericTitle(title: string): boolean {
 
 ```ts
 const QUOTE_RE = /["“‘「『][^"”’」』]*["”’」』]/g;   // 引语里的人物口吻不算叙述视角
-const WO_RE = /我(?!们|国|市|省|县|局|部|委|办|校|军|团|区|厅|处|科)/g; // 排除机构性「我局/我市」
+const WO_RE = /我(?!们|国|市|省|县|局|部|委|办|校|军|团|区|厅|处|科|院|所|队|司|组)/g; // 排除机构性「我局/我院」
 const NI_RE = /[你您]/g;
 
 export function checkNarrativePerson(desc: string): PersonCheck {
@@ -520,7 +520,7 @@ next.attrs.integrity = clamp(next.attrs.integrity + effect.integrity);
 
 ## 10. 引擎测试即规格
 
-`tests/unit/gameEngine.test.ts` 与 `tests/unit/storyMemory.test.ts` 用注入的 mock LLM + 种子 RNG 把引擎行为钉死——改算法前先读测试,它们就是行为规格(`npm test` 运行,当前全量 **185** 个用例,Phase 5 收官时 175):
+`tests/unit/gameEngine.test.ts` 与 `tests/unit/storyMemory.test.ts` 用注入的 mock LLM + 种子 RNG 把引擎行为钉死——改算法前先读测试,它们就是行为规格(`npm test` 运行,当前全量 **186** 个用例,Phase 5 收官时 175):
 
 | 测试(`gameEngine.test.ts`) | 钉死的行为 |
 |---|---|
@@ -539,7 +539,7 @@ next.attrs.integrity = clamp(next.attrs.integrity + effect.integrity);
 | `人称漂移自动重试:第三人称 → 纠错重试 → 第二人称被接受`(E7) | avoidNote 含人称错误与纠正指令,修复记录为 0 |
 | `顽固第三人称 LLM → 耗尽放行并记 person-fallback`(E7) | 不因文风死局,事件本体不受影响 |
 
-`storyMemory.test.ts`(17 例)钉住:名册超 12 人淘汰最久未出场、摘要只保留最近 5 步且早期被压缩、`(廉洁受损)/(获得晋升)` 标注、线索最多 4 条且携带出生步、连续性上下文段落齐全;**E6 幕结构 7 例**:ARC_PLAN 每幕 1-3 步且覆盖 24 步、`arcInfoAt` 幕边界/循环延展、换幕步不注入上一事件全文与未决线索、幕内步注入 `本幕第 X/Y 年`、幕末年了结要求、线索 TTL 过期不注入。另有 `shuffle.test.ts`(4 例,展示位轮换)与 `mockBank.test.ts`(5 例,角色制契约);E6 解析器兜底:缺【事件标题】时从描述首句合成并记 `parse-fallback` 修复(缺描述或首句过碎仍抛错;截断落在未闭合书名/引号内时 26 字内补全闭合、补不全退回括号前,不留半截书名。**E7 `person.test.ts`(8 例)**:正常第二人称/您放行,起名第三人称/职务第三人称/第一人称自述/纯场景无主角拦截,引语内你我不计入,机构性「我局」不算自述——样例全部取自真 GLM 扫描的实际漂移输出。全量 185 例。)
+`storyMemory.test.ts`(17 例)钉住:名册超 12 人淘汰最久未出场、摘要只保留最近 5 步且早期被压缩、`(廉洁受损)/(获得晋升)` 标注、线索最多 4 条且携带出生步、连续性上下文段落齐全;**E6 幕结构 7 例**:ARC_PLAN 每幕 1-3 步且覆盖 24 步、`arcInfoAt` 幕边界/循环延展、换幕步不注入上一事件全文与未决线索、幕内步注入 `本幕第 X/Y 年`、幕末年了结要求、线索 TTL 过期不注入。另有 `shuffle.test.ts`(4 例,展示位轮换)与 `mockBank.test.ts`(5 例,角色制契约);E6 解析器兜底:缺【事件标题】时从描述首句合成并记 `parse-fallback` 修复(缺描述或首句过碎仍抛错;截断落在未闭合书名/引号内时 26 字内补全闭合、补不全退回括号前,不留半截书名。**E7 `person.test.ts`(9 例)**:正常第二人称/您放行,起名第三人称/职务第三人称/第一人称自述/纯场景无主角拦截,引语内你我不计入,机构性「我局/我院」不算自述——样例全部取自真 GLM 扫描的实际漂移输出。全量 186 例。)
 
 ## 11. 已知边界与产品注记
 
