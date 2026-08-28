@@ -178,7 +178,7 @@ export function createGame(
 
 ### 3.2 事件生成:重试与温度分流
 
-`nextEvent` 的核心是「生成 → 解析 → 修复」管线,失败可重试,最多 `MAX_ATTEMPTS = 4` 次(`src/engine/gameEngine.ts:156`):
+`nextEvent` 的核心是「生成 → 解析 → 修复」管线,失败可重试,最多 `MAX_ATTEMPTS = 4` 次(`src/engine/gameEngine.ts:158`):
 
 ```ts
 for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
@@ -191,13 +191,14 @@ for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     temperature,
   });
 ```
-(`src/engine/gameEngine.ts:157-165`)
+(`src/engine/gameEngine.ts:159-167`)
 
-三类修复按顺序执行,每次都会往 `event.repairs` 写审计记录(`rank-fix` / `dedup-retry` / `effect-rebalance`),整局累计在 `state.repairs`,可直接统计修复率:
+四类修复按顺序执行,每次都会往 `event.repairs` 写审计记录(`person-fallback` / `rank-fix` / `dedup-retry` / `effect-rebalance`),整局累计在 `state.repairs`,可直接统计修复率:
 
-1. **职级事实修正**(`:180-184`):`fixRankFacts` 对 desc 做规则替换,见第 8.2 节;
-2. **去重检查**(`:187-204`):不新鲜则带 `avoidNote` 重试;末次重试的 `avoidNote` 会**点名列出撞车的选项文案**(glm-4-flash 对程序性套话有强先验,不点名会原样重发);重试用尽仍撞车时调 `enforceFreshness` 硬改写,绝不放行;
-3. **效果再平衡**(`:207-209`):见第 4 节;
+0.5. **人称校验**(E7,`:181-192`):`checkNarrativePerson` 检查 desc 剥离引语后「你/您」≥1,且机构性排除后的「我」不占主导(见第 8.4 节);失败携人称纠错 `avoidNote` 重试(温度落入 0.6 收敛端),耗尽则放行并记 `person-fallback` 修复——文风问题不构成死局;
+1. **职级事实修正**(`:195-199`):`fixRankFacts` 对 desc 做规则替换,见第 8.2 节;
+2. **去重检查**(`:202-219`):不新鲜则带 `avoidNote` 重试;末次重试的 `avoidNote` 会**点名列出撞车的选项文案**(glm-4-flash 对程序性套话有强先验,不点名会原样重发);重试用尽仍撞车时调 `enforceFreshness` 硬改写,绝不放行;
+3. **效果再平衡**(`:222-224`):见第 4 节;
 4. **缺标题兜底**(`parser.ts`,E6):真实上游偶发整段缺失【事件标题】但其余字段齐全(GLM 风控放行后的输出,E6 扫描实测 4 连缺耗尽重试致整局报废)——解析层从描述首句合成标题并记 `parse-fallback` 修复,查重/套话治理照常走下游管线;描述亦缺失或无可摘短句(≥6 字句子)仍抛错。
 
 通过后更新记忆池。跨事件选项池有一步关键扩容:
@@ -224,6 +225,7 @@ if (next.usedChoiceTexts.length > 200) {
 - **15 条叙事指令**(`NARRATIVE_DIRECTIVES`,`:10`):基层工作细节、人际博弈、突发危机、权力运作、道德抉择、跨部门协调、派系政治、信息战、群众路线、数字化改革、纪检风险等;经 `drawDirective` 从抽取袋取出,决定本步事件的 `tag`;
 - **四幕剧情弧**(`storyArcPrompt`,`:29`):按进度四分位切换适应期(<25%)/成长期(<50%)/博弈期(<75%)/决战期,每幕给出主题、道德灰度、晋升机会与描述长度约束;
 - **标题角度轮换**(`:107-108`):`state.step % 5` 轮换五种具体化角度(具体项目名称 / 具体文件材料 / 具体场合地点 / 具体人物称呼 / 具体时间节点数字),对冲 LLM 的抽象标题先验;
+- **叙事人称硬规则**(E7,`:123` 之后的独立段):全篇(【事件描述】【剧情衔接】【选项】)一律用第二人称「你」称呼主角,【事件描述】至少一个「你」;严禁给主角起名、严禁用职务做第三人称指代、严禁「我」自述,「他/她」只能指 NPC——供给端治本,校验端(第 8.4 节)兜底;
 - **连续性上下文**(第 8.3 节)+ 属性态势提示 + 全量 `usedTitles` + 最近 12 条 `usedChoiceTexts`(`:103`,截 20 字)+ RAG 案例区(`src/engine/rag.ts`:同职级 2 例风格参考,进度过半或诱惑/危机时加 1 个反面案例)+ 职级红线全文;
 - **纠错便签**(`:154`):上一轮未过校验时,`avoidNote` 以「⚠ 上一次生成未通过系统校验」注入,写明原因与封禁清单。
 
@@ -405,7 +407,7 @@ const adjustedRisk = (100 - attrs.integrity) * diffFactor;
 
 GREAT 的三重门槛(清廉 + 全能 + 至少升 2 级)让「光有能力不行,光有清廉也不行」;好好玩家 4,875/4,875 全 GREAT,mixed 玩家 99.94% GREAT/GOOD(仅 3 人 MID),与阈值结构一致。
 
-## 8. 文案治理三件套:dedup / rankRules / storyMemory
+## 8. 文案治理四件套:dedup / rankRules / storyMemory / person
 
 ### 8.1 防重复(`src/engine/dedup.ts`)
 
@@ -481,6 +483,27 @@ export function isGenericTitle(title: string): boolean {
 
 同时提示词强制 LLM 输出 `【剧情衔接】` 字段(parser 解析进 `GameEvent.continuity`),衔接语缺失是硬伤——rollout 全量 468,000 步衔接缺失 0,衔接引用与真实上一步标题 11,500/11,500 精确一致(审计抽样核验)。
 
+### 8.4 叙事人称(`src/engine/person.ts`,E7)
+
+用户反馈「游戏中主角有时被第三人称称呼」。真 GLM 6 局 144 事件扫描实测 **12.5%(18/144)** 的【事件描述】全程无「你」,三种漂移形态:起名第三人称(「小陈接到任务…他发现…」)、职务第三人称(「府办副主任坐在主位…」)、第一人称自述(「今天,我作为综合科科员…」);且幕内承接会**传染**文风(府办一局 24 步漂 8 步——上一事件全文注入,LLM 延续漂移视角)。根因:事件提示词通篇无人称约束(仅开局背景提示词有第二人称规则),官场文学语料默认先验是第三人称。
+
+```ts
+const QUOTE_RE = /["“‘「『][^"”’」』]*["”’」』]/g;   // 引语里的人物口吻不算叙述视角
+const WO_RE = /我(?!们|国|市|省|县|局|部|委|办|校|军|团|区|厅|处|科)/g; // 排除机构性「我局/我市」
+const NI_RE = /[你您]/g;
+
+export function checkNarrativePerson(desc: string): PersonCheck {
+  const narration = desc.replace(QUOTE_RE, '');
+  const niCount = (narration.match(NI_RE) || []).length;
+  if (niCount === 0) return { ok: false, reason: '叙述全程没有用「你」称呼主角(第三人称或第一人称漂移)' };
+  const woCount = (narration.match(WO_RE) || []).length;
+  if (woCount >= 2 && woCount > niCount) return { ok: false, reason: '叙述以「我」自述为主(第一人称混述)' };
+  return { ok: true, reason: '' };
+}
+```
+
+两条规则在 144 事件上手标验证**误报 0**。挂入 `nextEvent` 管线(第 3.2 节 0.5 步):失败携人称纠错 `avoidNote` 重试,重试用尽放行并记 `person-fallback`——人称是文风问题,不构成死局,与 format(耗尽抛错)/dedup(耗尽硬改写)的兜底策略刻意不同。口径与离线分析器 `scripts/person-scan.py` 完全对齐,扫描 JSON 可直接复算。
+
 ## 9. 属性 clamp 边界:不是 bug
 
 属性施加时夹取到 0-100:
@@ -497,7 +520,7 @@ next.attrs.integrity = clamp(next.attrs.integrity + effect.integrity);
 
 ## 10. 引擎测试即规格
 
-`tests/unit/gameEngine.test.ts`(412 行)与 `tests/unit/storyMemory.test.ts` 用注入的 mock LLM + 种子 RNG 把引擎行为钉死——改算法前先读测试,它们就是行为规格(`npm test` 运行,当前全量 **175** 个用例,Phase 4 收官时 156):
+`tests/unit/gameEngine.test.ts` 与 `tests/unit/storyMemory.test.ts` 用注入的 mock LLM + 种子 RNG 把引擎行为钉死——改算法前先读测试,它们就是行为规格(`npm test` 运行,当前全量 **185** 个用例,Phase 5 收官时 175):
 
 | 测试(`gameEngine.test.ts`) | 钉死的行为 |
 |---|---|
@@ -513,8 +536,10 @@ next.attrs.integrity = clamp(next.attrs.integrity + effect.integrity);
 | `格式违规自动重试:前两次输出损坏 → 第三次成功`(`:332`) | 损坏输出触发 format 重试,LLM 恰被调 3 次 |
 | `格式违规连续三次 → 仍向上层抛出解析错误`(`:368`) | 不静默兜底劣质输出 |
 | `顽固泛化标题 LLM(永远输出「暗流涌动」)→ 引擎兜底改写`(`:374`) | enforceFreshness 之后全局标题仍唯一,套话绝不放行 |
+| `人称漂移自动重试:第三人称 → 纠错重试 → 第二人称被接受`(E7) | avoidNote 含人称错误与纠正指令,修复记录为 0 |
+| `顽固第三人称 LLM → 耗尽放行并记 person-fallback`(E7) | 不因文风死局,事件本体不受影响 |
 
-`storyMemory.test.ts`(17 例)钉住:名册超 12 人淘汰最久未出场、摘要只保留最近 5 步且早期被压缩、`(廉洁受损)/(获得晋升)` 标注、线索最多 4 条且携带出生步、连续性上下文段落齐全;**E6 幕结构 7 例**:ARC_PLAN 每幕 1-3 步且覆盖 24 步、`arcInfoAt` 幕边界/循环延展、换幕步不注入上一事件全文与未决线索、幕内步注入 `本幕第 X/Y 年`、幕末年了结要求、线索 TTL 过期不注入。另有 `shuffle.test.ts`(4 例,展示位轮换)与 `mockBank.test.ts`(5 例,角色制契约);E6 解析器兜底:缺【事件标题】时从描述首句合成并记 `parse-fallback` 修复(缺描述或首句过碎仍抛错;截断落在未闭合书名/引号内时 26 字内补全闭合、补不全退回括号前,不留半截书名,全量 175 例。)
+`storyMemory.test.ts`(17 例)钉住:名册超 12 人淘汰最久未出场、摘要只保留最近 5 步且早期被压缩、`(廉洁受损)/(获得晋升)` 标注、线索最多 4 条且携带出生步、连续性上下文段落齐全;**E6 幕结构 7 例**:ARC_PLAN 每幕 1-3 步且覆盖 24 步、`arcInfoAt` 幕边界/循环延展、换幕步不注入上一事件全文与未决线索、幕内步注入 `本幕第 X/Y 年`、幕末年了结要求、线索 TTL 过期不注入。另有 `shuffle.test.ts`(4 例,展示位轮换)与 `mockBank.test.ts`(5 例,角色制契约);E6 解析器兜底:缺【事件标题】时从描述首句合成并记 `parse-fallback` 修复(缺描述或首句过碎仍抛错;截断落在未闭合书名/引号内时 26 字内补全闭合、补不全退回括号前,不留半截书名。**E7 `person.test.ts`(8 例)**:正常第二人称/您放行,起名第三人称/职务第三人称/第一人称自述/纯场景无主角拦截,引语内你我不计入,机构性「我局」不算自述——样例全部取自真 GLM 扫描的实际漂移输出。全量 185 例。)
 
 ## 11. 已知边界与产品注记
 
