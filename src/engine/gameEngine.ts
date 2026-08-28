@@ -18,6 +18,7 @@ import { MathRandom, type RNG } from './rng.ts';
 import { parseEvent, parseBackground } from './parser.ts';
 import { rebalanceEffects, netSum } from './effects.ts';
 import { fixRankFacts } from './rankRules.ts';
+import { checkNarrativePerson } from './person.ts';
 import { checkEventFreshness, enforceFreshness, findMostSimilarChoice, CHOICE_DUP_THRESHOLD } from './dedup.ts';
 import { mergeNPCs, buildSummary, addThread } from './storyMemory.ts';
 import {
@@ -153,7 +154,7 @@ export async function nextEvent(
 
   let event: GameEvent | null = null;
   let avoidNote = '';
-  let retryKind: 'format' | 'dedup' | null = null;
+  let retryKind: 'format' | 'person' | 'dedup' | null = null;
   const MAX_ATTEMPTS = 4;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     // 温度分流:格式违规要收敛(0.6),内容撞车要发散(0.95)——
@@ -175,6 +176,19 @@ export async function nextEvent(
         continue;
       }
       throw e;
+    }
+
+    // 0.5) 人称校验:主角必须以「你」出现在叙述里(E7)。实测 12.5% 的事件
+    //     会被写成「小陈接到任务…他发现…」式的第三人称小说体,且幕内承接
+    //     会传染文风;携纠错说明重试,耗尽则放行并记修复(不因文风死局)。
+    const person = checkNarrativePerson(candidate.desc);
+    if (!person.ok && attempt < MAX_ATTEMPTS - 1) {
+      retryKind = 'person';
+      avoidNote = `上次输出人称错误(${person.reason})。全篇必须用第二人称「你」称呼玩家主角:【事件描述】中「你」至少出现一次;严禁给主角起名(如「小陈」「张明」)、严禁用主角职务第三人称指代(如「科长张明坐在办公室」)、严禁用「我」自述;「他/她」只能指 NPC`;
+      continue;
+    }
+    if (!person.ok) {
+      candidate.repairs.push({ kind: 'person-fallback', detail: person.reason });
     }
 
     // 1) 职级事实修正。

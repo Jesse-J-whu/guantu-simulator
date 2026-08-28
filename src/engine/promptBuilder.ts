@@ -123,6 +123,9 @@ export function buildEventPrompt(params: EventPromptParams): string {
 ## 叙事要求（本次必须遵守）
 本次事件侧重【${directive}】
 
+## 叙事人称（硬性规则，违反将触发重新生成）
+玩家主角就是读者：全篇【事件描述】【剧情衔接】【选项】一律用第二人称「你」称呼主角，【事件描述】中「你」至少出现一次。严禁给主角起名（如「小陈」「张明」）、严禁用主角职务做第三人称指代（如「张明坐在办公室」「副主任皱起了眉」）、严禁叙述中用「我」自述（这是第二人称小说，不是第一人称日记）。「他/她」只能指NPC。
+
 ${buildContinuityContext(state, lastEvent)}
 
 ## 玩家精确身份
