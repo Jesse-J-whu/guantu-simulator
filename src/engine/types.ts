@@ -61,7 +61,7 @@ export interface GameEvent {
 
 /** 引擎对生成结果的修复记录。 */
 export interface EventRepair {
-  kind: 'rank-fix' | 'effect-rebalance' | 'dedup-retry' | 'parse-fallback';
+  kind: 'rank-fix' | 'effect-rebalance' | 'dedup-retry' | 'parse-fallback' | 'person-fallback';
   detail: string;
 }
 

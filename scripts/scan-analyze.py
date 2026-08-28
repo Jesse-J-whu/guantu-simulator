@@ -18,11 +18,11 @@ anchor_worst = 0; npc_worst = 0
 repairs = Counter()
 per_game = []
 
-ANCHOR_RE = re.compile(r'《([^》]{2,14})》|「([^」]{2,14})」')
+ANCHOR_RE = re.compile(r'《([^》]{2,14})》|「([^」]{2,14})」|“([^”]{2,14})”')
 
 for g in games:
     steps = g['steps']
-    g_anchor = 1; prev_keys = None
+    g_anchor = 0; g_max = 0; prev_keys = None
     npc_seen = {}
     g_slots = Counter()
     for s in steps:
@@ -51,11 +51,19 @@ for g in games:
         # 锚点:书名号/引号包裹的具体项目/案件名 连续出现
         keys = set()
         for m in ANCHOR_RE.finditer(s['title'] + ' ' + s['desc'][:120]):
-            keys.add(m.group(1) or m.group(2))
+            keys.add(m.group(1) or m.group(2) or m.group(3))
+        # 两个历史 bug 的修正(E7 reviewer P3-1 + 复核发现):
+        #  1) 换新锚点(与上一步无交集)必须重置——旧实现 max(g_anchor,1)
+        #     不复位,不同案件的链式事件会跨段累加高估;
+        #  2) 必须在循环内取运行最大——旧实现只在循环后取终值,局中峰值
+        #     被结尾短链掩盖(实测委办局中 5、结尾 2,旧算法报 2)。
+        # 无锚点步保留 prev_keys:该步可能只是没写书名号,按「链未证伪」
+        # 保持严格方向(高估安全,要求 ≤3 是护栏)。
         if prev_keys and keys & prev_keys:
             g_anchor += 1
         elif keys:
-            g_anchor = max(g_anchor, 1)
+            g_anchor = 1
+        g_max = max(g_max, g_anchor)
         prev_keys = keys if keys else prev_keys
         # NPC 跨度
         for npc in s['npcs']:
@@ -64,6 +72,7 @@ for g in games:
             npc_seen[name][1] = s['step']
         for r in s.get('repairs', []):
             repairs[r] += 1
+    g_anchor = g_max
     anchor_worst = max(anchor_worst, g_anchor)
     g_npc = max((b - a for a, b in npc_seen.values()), default=0)
     npc_worst = max(npc_worst, g_npc)

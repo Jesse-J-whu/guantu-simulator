@@ -372,6 +372,79 @@ describe('游戏引擎端到端(mock LLM,确定性)', () => {
     await expect(nextEvent(s, bad, null, new SeededRandom(1))).rejects.toThrow(/解析|格式|选项/);
   }, 30000);
 
+  it('人称漂移自动重试:第三人称叙述 → 携纠错说明重试 → 第二人称被接受(E7)', async () => {
+    // 真 GLM 扫描实测形态:glm-4-flash 会把主角写成「小陈…他…」的小说体。
+    // 第一次输出第三人称,重试后回到第二人称,应被放行且不记修复。
+    const thirdPerson = [
+      '【事件类型】daily',
+      '【类型标签】日常政务',
+      '【事件标题】办公室的厚信封',
+      '【剧情衔接】开局引入。',
+      '【事件描述】小陈接到任务后立刻赶往现场。他在收集资料时发现,台账与实际进度对不上,心中一沉。',
+      '【出场人物】王建国(县住建局副局长)',
+      '【官场格言】慎独慎微。',
+      '【选项A】连夜核对台账',
+      '【选项A提示】稳妥',
+      '【选项A效果】政治嗅觉:+4 执行力:+5 人脉资源:0 廉洁度:+3 晋升:0',
+      '【选项B】先睡觉明天再说',
+      '【选项B提示】冒险',
+      '【选项B效果】政治嗅觉:-3 执行力:-2 人脉资源:0 廉洁度:-1 晋升:0',
+    ].join('\n');
+    const secondPerson = thirdPerson.replace(
+      '小陈接到任务后立刻赶往现场。他在收集资料时发现,台账与实际进度对不上,心中一沉。',
+      '你接到任务后立刻赶往现场。你在收集资料时发现,台账与实际进度对不上,心中一沉。',
+    );
+    let eventCalls = 0;
+    const prompts: string[] = [];
+    const flaky: LLMClient = {
+      generate: async (prompt, opts) => {
+        if (prompt.includes('官途开局背景')) return new StepMockLLM().generate(prompt, opts);
+        eventCalls++;
+        prompts.push(prompt);
+        return eventCalls === 1 ? thirdPerson : secondPerson;
+      },
+    };
+    let s = createGame('weiban', 'normal', new SeededRandom(2));
+    s = await nextEvent(s, flaky, null, new SeededRandom(1));
+    expect(eventCalls).toBe(2);
+    // 重试提示词必须点名人称错误并给出可执行的纠正指令。
+    expect(prompts[1]).toContain('人称错误');
+    expect(prompts[1]).toContain('第二人称');
+    expect(s.currentEvent!.desc).toContain('你接到任务');
+    expect(s.repairs.some((r) => r.kind === 'person-fallback')).toBe(false);
+  }, 30000);
+
+  it('顽固第三人称 LLM → 重试耗尽放行并记 person-fallback 修复,不因文风死局(E7)', async () => {
+    // 对抗性上游:永远输出第三人称。引擎保证:不死锁、记修复留痕,
+    // 事件本体(标题/选项/效果)不受影响。
+    const stubborn: LLMClient = {
+      generate: async (prompt, opts) => {
+        if (prompt.includes('官途开局背景')) return new StepMockLLM().generate(prompt, opts);
+        return [
+          '【事件类型】daily',
+          '【类型标签】日常政务',
+          '【事件标题】开发区项目复盘会',
+          '【剧情衔接】开局引入。',
+          '【事件描述】张明抱着材料走进会议室。他刚坐下,分管领导就把问题清单推到了他面前。',
+          '【出场人物】王建国(县住建局副局长)',
+          '【官场格言】慎独慎微。',
+          '【选项A】按规范重新核验',
+          '【选项A提示】稳妥',
+          '【选项A效果】政治嗅觉:+4 执行力:+5 人脉资源:0 廉洁度:+3 晋升:0',
+          '【选项B】先签了再说',
+          '【选项B提示】有风险',
+          '【选项B效果】政治嗅觉:-3 执行力:+2 人脉资源:+2 廉洁度:-6 晋升:0',
+        ].join('\n');
+      },
+    };
+    let s = createGame('weiban', 'normal', new SeededRandom(2));
+    s = await nextEvent(s, stubborn, null, new SeededRandom(1));
+    const personRepairs = s.repairs.filter((r) => r.kind === 'person-fallback');
+    expect(personRepairs.length).toBe(1);
+    expect(personRepairs[0].detail).toContain('第三人称');
+    expect(s.currentEvent!.choices.length).toBeGreaterThanOrEqual(2);
+  }, 30000);
+
   it('顽固泛化标题 LLM(永远输出「暗流涌动」)→ 引擎兜底改写,绝不放行套话/重复标题', async () => {
     // 真实 GLM 扫描实测:glm-4-flash 对套话标题有强先验,3 次重试也可能
     // 原地打转。引擎必须硬性兜底,而不是接受重复。
