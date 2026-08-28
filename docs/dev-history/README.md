@@ -1,10 +1,11 @@
 # 开发史(Development History)
 
-> 官途模拟器 2026-08-21 至 08-24 的五阶段演进:从 v1 单文件原型到 19,500 玩家验证的生产系统。
+> 官途模拟器 2026-08-21 至 08-28 的六阶段演进:从 v1 单文件原型到 19,500 玩家验证的生产系统。
 > 基线 `2596870`(v1 时代最后的 commit)→ Phase 1 合入 `f0d9847` → Phase 2 合入 `e4fa8f5`
-> → Phase 3 合入 `c6e6ddf` → Phase 4 合入 `5171a15` → Phase 5 合入 `cc4cb48`(当前 main)。
+> → Phase 3 合入 `c6e6ddf` → Phase 4 合入 `5171a15` → Phase 5 合入 `cc4cb48`
+> → Phase 6 合入 `22b8466`(当前 main)。
 
-## 五阶段导读
+## 六阶段导读
 
 **[Phase 1 — 算法/工程大修](phase-1.md)**(分支 `dev/v2-overhaul`,01:32–09:02,20 commits)
 围绕用户六大诉求(故事衔接/文案不重复/属性生效/职级正确/晋升体验/结局评级)重写引擎、前后端与服务端,建立 vitest 91→127、Playwright E2E、autocannon 压测三层质量地基;随后接真实 GLM(glm-4-flash)走生产路径做**三轮 29 局全流程扫描**,把"一局内重复文案"从 37 次标题重复 + 14 次套话收敛到**标题/选项重复 0**,期间 reviewer 五轮对抗审核全部 PoC 化修复。详见 [phase-1.md](phase-1.md) 与 [docs/diversity-report.md](../diversity-report.md)。
@@ -20,6 +21,9 @@
 
 **[Phase 5 — E6 玩法体验修复](phase-5.md)**(分支 `feat/e6-gameplay-polish`,08-24)
 用户试玩六项反馈逐条「先取证再修」:①顶栏对齐;②加载屏三件套(上一选项变化/当前属性/19 条为官格言);③**展示位确定性轮换**(`shuffle.ts`,FNV-1a(sessionId:step),零引擎 RNG)——19,500 人 468,000 次选择四策略四槽全 ~25%(v5:good 69.9% 集中 B);④提示词规则 7 原型互异(请示族 16.3%→8.5%);⑤mock **角色制重写**(均衡唯一最优/专精×2/风险廉洁≤−5,净收益全正,数值 0 或 |v|≥3 不触发 amplify);⑥**幕结构** ARC_PLAN 每幕 1-3 步+线索 TTL=3+换幕三路断供(同案连续 4~11 年→≤3 年)。插曲:GLM 风控「丢标题」定点差分诊断 → 解析器兜底+书名引号补全。v6 19,500 人重跑:合规全 0、recheck drift=0、good 晋升均值与 v5 逐格持平、bad 1.00/1.00/0.23 与 ceiling-v6 预测三位小数一致。vitest 156→175。详见 [phase-5.md](phase-5.md) 与 [docs/experiments/exp-gameplay-polish.md](../experiments/exp-gameplay-polish.md)。
+
+**[Phase 6 — E7 叙事人称修复](phase-6.md)**(分支 `feat/e7-person-voice`,08-28)
+用户反馈「游戏中主角有时被第三人称称呼」(指事件叙述而非终局总结)→ v6 语料实测 **12.5%(18/144)** 的【事件描述】叙述层(剥引语)全程无「你」:起名第三人称(「小陈…他…」)、职务第三人称(「府办副主任坐在主位」)、第一人称自述(「我作为综合科科员」),且幕内传染(府办一局漂 8 步);根因=事件提示词通篇无人称约束(仅开局背景提示词有),glm-4-flash 官场文学先验是第三人称。双层修复:提示词「叙事人称硬规则」段 + 引擎 `checkNarrativePerson`(剥引语+机构性排除,144 事件手标误报 0)挂入重试管线(耗尽放行记 `person-fallback`,文风不死局)。改后真 GLM 6 局重扫:**desc 无「你」0/144、person-fallback 0**,E6 指标回归(argmax 25.0/27.1/25.7/22.2%、请示族 5.4%)。reviewer 两轮(初审 APPROVE 2P3+2P4 → 修正 → 终审):修正顺带挖出 scan-analyze.py 同案指标两处历史 bug(换锚不复位/只取终值)+弯引号锚点盲区,修复后 v6 重算 3(E6 结论不变)、e7 暴露**跨幕同案 5 年残留**(委办「绿色家园」跨第 4→5 幕,感染向量=运行摘要未随换幕裁剪;府办「阳光大道」跨 9 年)——如实披露,换幕摘要裁剪列入 E8 候选。vitest 175→186。详见 [phase-6.md](phase-6.md) 与 [docs/experiments/exp-person-voice.md](../experiments/exp-person-voice.md)。
 
 ## commit 索引
 
@@ -105,6 +109,16 @@
 | 186fa69 | reviewer P3/P4 四项修正(属性顶格同口径/0.483 实测口径/计数 175/ceiling 差距说明) | reviewer |
 | **cc4cb48** | **Merge feat/e6-gameplay-polish 合入 main**(37 文件 +14,116/−425) | — |
 
+### Phase 6(feat/e7-person-voice,时间序)
+
+| Hash | 主题 | 驱动方 |
+|---|---|---|
+| 92191fa | E7 人称校验:person.ts 检测(剥引语+机构排除)+引擎 0.5 步重试护栏+提示词硬规则+mock 4 场景补第二人称 | 用户反馈 |
+| 5d7658d | E7 文档同步:实验报告+引擎/服务端活文档+改后扫描语料入库(continuity-scan-e7.json) | 验证闭环 |
+| 51d896f | types.ts EventRepair kind 联合补 person-fallback(npm run typecheck 捕获,裸 tsc --noEmit 不覆盖 src) | gate |
+| ca35bc2 | reviewer P3/P4:scan-analyze.py 同案双 bug+弯引号锚点修复(v6 重算 3 不变)、跨幕 5 年/选项 559/576 如实披露、WO_RE 补机构排除 | reviewer |
+| **22b8466** | **Merge feat/e7-person-voice 合入 main**(15 文件 +9,591/−25) | — |
+
 ## 如何用 git 验证
 
 ```bash
@@ -119,7 +133,9 @@ git diff f0d9847 e4fa8f5 --shortstat             # Phase 2 总差异:99 文件
 git diff e4fa8f5 c6e6ddf --shortstat             # Phase 3 总差异:133 文件
 git diff c6e6ddf 5171a15 --shortstat             # Phase 4 总差异
 git diff f5a491b cc4cb48 --shortstat             # Phase 5 总差异:37 文件(5171a15 后 main 另有 f5a491b 文档补记)
-git log --graph --oneline 2596870..main          # 五阶段分支拓扑
+git log --oneline --reverse 26aa5d1..22b8466     # Phase 6 全部 commit(26aa5d1=Phase 5 后 main)
+git diff 26aa5d1 22b8466 --shortstat             # Phase 6 总差异:15 文件
+git log --graph --oneline 2596870..main          # 六阶段分支拓扑
 ```
 
 每章末尾另附该阶段的专属验证命令(查 `data/rollout.db`、重跑扫描/复核/压测/上界分析等)。所有文档结论均可用上述命令与仓库内 `data/` 原始数据复验;两轮审计驱动的返工与已知产品级观察均在报告中如实记录,未作修饰。
